@@ -1,0 +1,135 @@
+{{- $c := .Values.global.core -}}
+{{- $plmn := toString ($c.plmn | default "00101") -}}
+{{- $dnn := $c.dnn | default "oai" -}}
+{{- $sst := toString ($c.sst | default 1) -}}
+{{- $imsi := .Values.subscriber.imsi | default (printf "%s%010d" $plmn (add (int .Values.subscriber.imsiBase) (int .Values.subscriber.index))) -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-isac-node
+  labels: {app.kubernetes.io/name: isac-node, app.kubernetes.io/instance: {{ .Release.Name }}}
+data:
+  isac_web.py: |
+{{ .Files.Get "files/isac_web.py" | indent 4 }}
+  config.json: {{ .Values.viz.config | default "" | quote }}
+  ue.conf: |
+    uicc0 = {
+      imsi = "{{ $imsi }}";
+      key = "{{ .Values.subscriber.key }}";
+      opc = "{{ .Values.subscriber.opc }}";
+      dnn = "{{ $dnn }}";
+      nssai_sst = {{ $sst }};
+      {{- if $c.sd }}
+      nssai_sd = {{ $c.sd }};
+      {{- end }}
+      pdu_sessions = ( { dnn = "{{ $dnn }}"; nssai_sst = {{ $sst }};{{ if $c.sd }} nssai_sd = {{ $c.sd }};{{ end }} } );
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-isac-node
+  labels: {app.kubernetes.io/name: isac-node, app.kubernetes.io/instance: {{ .Release.Name }}}
+spec:
+  replicas: 1
+  # one USRP, one UE: the old pod must let go of it (and of host port 5556) before the new one starts
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/name: isac-node, app.kubernetes.io/instance: {{ .Release.Name }}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: isac-node, app.kubernetes.io/instance: {{ .Release.Name }}}
+      annotations:
+        checksum/values: {{ toJson .Values | sha256sum | trunc 16 }}
+    spec:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      automountServiceAccountToken: false
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      volumes:
+        - name: conf
+          configMap: {name: {{ .Release.Name }}-isac-node}
+        {{- if .Values.viz.recordings }}
+        - name: recordings
+          hostPath: {path: {{ .Values.viz.recordings }}, type: Directory}
+        {{- end }}
+      containers:
+        {{- if .Values.ue.enabled }}
+        - name: nr-ue
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext: {privileged: true}
+          command: [nr-uesoftmodem]
+          args:
+            - -O
+            - /etc/isac/ue.conf
+            - --usrp-args
+            - {{ .Values.usrp.args | quote }}
+            - -r
+            - {{ .Values.radio.prb | quote }}
+            - --numerology
+            - {{ .Values.radio.numerology | quote }}
+            - --band
+            - {{ .Values.radio.band | quote }}
+            - -C
+            - {{ .Values.radio.carrierHz | int64 | quote }}
+            - --ssb
+            - {{ .Values.radio.ssb | quote }}
+            - --ue-nb-ant-rx
+            - {{ .Values.radio.rxAntennas | quote }}
+            - --ue-nb-ant-tx
+            - {{ .Values.radio.txAntennas | quote }}
+            - --ue-rxgain
+            - {{ .Values.radio.rxGain | quote }}
+            {{- range .Values.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
+            - --uecap_file
+            - /opt/oai-nr-ue/etc/uecap_ports1.xml
+            - --isac-udp
+            - "127.0.0.1:{{ .Values.isac.port }}"
+          volumeMounts:
+            - {name: conf, mountPath: /etc/isac}
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          # Ready = attached: the UE has its PDU session's tunnel
+          readinessProbe:
+            exec: {command: [sh, -c, "ip -4 addr show oaitun_ue1 | grep -q inet"]}
+            periodSeconds: 5
+        {{- end }}
+        {{- if and .Values.ue.enabled .Values.keepalive.enabled }}
+        - name: keepalive
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext: {privileged: true}
+          command: [sh, -c]
+          args:
+            - until ip -4 addr show oaitun_ue1 2>/dev/null | grep -q inet; do sleep 0.1; done;
+              exec ping -q -i {{ .Values.keepalive.interval }} -I oaitun_ue1 {{ .Values.keepalive.target }}
+          resources: {requests: {cpu: 50m, memory: 16Mi}, limits: {cpu: 200m, memory: 64Mi}}
+        {{- end }}
+        {{- if .Values.viz.enabled }}
+        - name: viz
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [python3, -u, /etc/isac/isac_web.py, --http, {{ .Values.viz.http | quote }}, --udp, "127.0.0.1:{{ .Values.isac.port }}",
+                    --config, /etc/isac/config.json, --recordings, /recordings]
+          volumeMounts:
+            - {name: conf, mountPath: /etc/isac}
+            {{- if .Values.viz.recordings }}
+            - {name: recordings, mountPath: /recordings, readOnly: true}
+            {{- end }}
+          resources: {{- toYaml .Values.viz.resources | nindent 12 }}
+        {{- end }}
+        {{- if and .Values.monitor.enabled (not .Values.viz.enabled) }}
+        - name: monitor
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [python3, -u, /opt/isac/tools/isac_csi_monitor.py, --bind, 127.0.0.1, --port, {{ .Values.isac.port | quote }}]
+          args: {{- toYaml .Values.monitor.args | nindent 12 }}
+          resources: {requests: {cpu: 200m, memory: 128Mi}, limits: {cpu: "1", memory: 512Mi}}
+        {{- end }}

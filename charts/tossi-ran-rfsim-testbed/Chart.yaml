@@ -1,0 +1,39 @@
+# The TOSSI rfsim testbed on Kubernetes: a TOSSI RAN gNB (tossi-ran, radio.mode rfsim) plus
+# simulated OAI nrUEs, wired to each other. The 5G core is external (see README).
+apiVersion: v2
+name: tossi-ran-rfsim-testbed
+description: TOSSI RAN gNB, or CU + DU, (rfsimulator) and simulated OAI nrUEs, deployed together for hardware-free end-to-end testing against an external 5G core
+kubeVersion: ">= 1.24.0-0"
+home: https://tossi.org/docs/ran-integration/rfsim-testbed/
+keywords:
+- tossi-ran
+- oai
+- 5g
+- rfsimulator
+- testbed
+annotations:
+  artifacthub.io/prerelease: "true"
+type: application
+version: 0.3.0
+appVersion: "ocudu-dev_26_10-0fc9ea0_oai-rfsim_ocudu-595e3af"
+dependencies:
+- name: tossi-ran
+  alias: gnb
+  version: 0.3.0
+  repository: file://../tossi-ran
+  condition: gnb.enabled
+- name: tossi-ran-cu
+  alias: cu
+  version: 0.1.0
+  repository: file://../tossi-ran-cu
+  condition: cu.enabled
+- name: tossi-ran-du
+  alias: du
+  version: 0.1.0
+  repository: file://../tossi-ran-du
+  condition: du.enabled
+- name: oai-nrue-rfsim
+  alias: ue
+  version: 0.1.0
+  repository: file://../oai-nrue-rfsim
+  condition: ue.enabled

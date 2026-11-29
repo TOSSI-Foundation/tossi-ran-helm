@@ -1,0 +1,113 @@
+# Values for the two subcharts: `gnb` is tossi-ran (radio.mode rfsim), `ue` is oai-nrue-rfsim. Anything
+# either chart accepts can be set under its key; only what the testbed changes is listed.
+#
+# The radio settings of the two must describe the same cell. The defaults of both charts are
+# the TOSSI 40 MHz n78 cell (dl_arfcn 632628, 106 PRB, SSB 42); change both together.
+
+global:
+  # -- The 5G core, read by both subcharts: the gNB patches its config (AMF address, PLMN,
+  # TAC, slice), the UEs derive their IMSIs from the PLMN and use the DNN and slice. Empty
+  # keeps each chart's default, which is the TOSSI OAI CN5G setup (AMF 192.168.70.132, PLMN
+  # 00101, TAC 1, SST 1, DNN oai). Another core is a few flags, e.g.
+  #   --set global.core.amfAddr=10.43.0.10,global.core.plmn=99970,global.core.dnn=internet
+  core:
+    # -- AMF N2 address (IP)
+    amfAddr: ""
+    # -- PLMN, MCC+MNC, quoted, e.g. "00101"
+    plmn: ""
+    # -- Tracking area code
+    tac: ""
+    # -- Slice/service type
+    sst: ""
+    # -- Slice differentiator, decimal (1 for 0x000001). Empty for none.
+    sd: ""
+    # -- Data network name of the UEs' PDU sessions
+    dnn: ""
+
+gnb:
+  # -- Deploy the gNB (CU and DU in one process). values-cu-du.yaml turns it off for cu + du.
+  enabled: true
+  # Every part is named <release>-<part>, whatever the release is called. Without it a subchart
+  # whose name is inside the release name ("cu" and "du" in "ntn-cudu") takes the bare release
+  # name, and two parts then make the same objects.
+  fullnameOverride: "{{ .Release.Name }}-gnb"
+  # Network mode for the TOSSI setup: the core is the OAI CN5G docker compose on the same
+  # node (bridge 192.168.70.128/26, host side .129). Docker drops traffic forwarded into its
+  # networks from the pod network, so the gNB uses the node's network, like the bare-metal
+  # testbed, and binds N2/N3 to 192.168.70.129. The UEs stay on the pod network and reach the
+  # gNB through its rfsim Service. For a core routable from pods use values-pod-network.yaml.
+  network:
+    hostNetwork: true
+    bindAddress: 192.168.70.129
+
+  # Sized for a 12-CPU single-node test cluster that also runs the UEs. The gNB simulates the
+  # PHY in software: fewer CPUs only slow the simulation down relative to real time.
+  resources:
+    requests:
+      cpu: 4
+      memory: 6Gi
+    limits:
+      cpu: 8
+      memory: 6Gi
+
+  # config: the chart default is the TOSSI gnb_rfsim.yaml with the AMF at 192.168.70.132
+  # (OAI CN5G docker compose). To point at another core, copy `config` from
+  # charts/tossi-ran/values.yaml and change cu_cp.amf.addr.
+
+# -- A split gNB instead of `gnb` (see values-cu-du.yaml): the CU (tossi-ran-cu, ocu) and the
+# DU (tossi-ran-du, odu) joined over F1. Same network mode as the gNB: N2/N3 on 192.168.70.129
+# for the docker core.
+cu:
+  enabled: false
+  fullnameOverride: "{{ .Release.Name }}-cu"
+  network:
+    hostNetwork: true
+    bindAddress: 192.168.70.129
+
+du:
+  enabled: false
+  fullnameOverride: "{{ .Release.Name }}-du"
+  # The CU's F1-C Service.
+  f1:
+    cuAddr: "{{ .Release.Name }}-cu-f1c"
+  resources:
+    requests:
+      cpu: 4
+      memory: 6Gi
+    limits:
+      cpu: 8
+      memory: 6Gi
+
+ue:
+  # -- Deploy the UEs. Set false to deploy only the gNB.
+  enabled: true
+  fullnameOverride: "{{ .Release.Name }}-ue"
+
+  # Number of UEs (pods). They attach one after another (podManagementPolicy OrderedReady).
+  replicaCount: 1
+
+  rfsim:
+    # The gNB subchart (alias `gnb`) names its rfsim Service `<release>-gnb-rfsim`.
+    serverAddr: "{{ .Release.Name }}-gnb-rfsim"
+
+# -- `helm test <release>`: waits for every UE to attach, then pings the data network through
+# each UE's tunnel (and optionally runs iperf3). The test pod uses kubectl with a Role limited
+# to this namespace: read pods and statefulsets, exec into pods.
+tests:
+  enabled: true
+  image:
+    repository: alpine/k8s
+    tag: "1.36.5"
+    pullPolicy: IfNotPresent
+  # -- Address pinged (and iperf3 target) through each UE's tunnel: OAI CN5G's data network
+  dataNetwork: 192.168.70.135
+  # -- Seconds to wait for all UEs to be Ready (registered, PDU session up)
+  attachTimeout: 600
+  # -- Echo requests per UE; the test fails on any UE with 100% loss
+  pingCount: 3
+  iperf:
+    # -- Also run a downlink iperf3 per UE. Needs iperf3 servers on the data network at
+    # `basePort + UE number` (5201, 5202, ...), e.g. tools/k8s-e2e.sh -e starts them.
+    enabled: false
+    basePort: 5200
+    duration: 5

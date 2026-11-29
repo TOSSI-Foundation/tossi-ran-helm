@@ -1,0 +1,41 @@
+# Intra-cell satellite switch (TS 38.331 satSwitchWithReSync-r18). Overlay on leo_rfsim_gnb.yml.
+#   gnb -c configs/ntn/leo_rfsim_gnb.yml -c configs/ntn/leo_satswitch.yml
+
+cell_cfg:
+  ntn:
+    # 5 s, the 3GPP-suggested LEO value, so the UE re-reads SIB19 roughly every 2.5 s and cannot drift far on a
+    # stale ephemeris across the switch. The base config uses 30 s, which is comfortable for a single pass but
+    # leaves up to 15 s of extrapolation - far too long when the drift reverses sign.
+    ntn_ul_sync_validity_dur: 5
+
+    # When satellite 1 stops serving this area. Stamped by scripts/run_leo_satswitch_rfsim.sh to the crossover,
+    # epoch + 252 s. derive_post_switch_config() requires this to be set, and schedules the promotion for exactly
+    # this instant (ntn_configuration_manager_impl.cpp:232).
+    t_service: '2026-09-12T19:25:57'
+
+    sat_switch_with_resync:
+      # Satellite 2: same 600 km circular polar orbit, same epoch, trailing satellite 1 by exactly 16
+      # degrees of true anomaly.
+      epoch_timestamp: '2026-09-12T19:21:45'
+      ephemeris_info_ecef:
+        pos_x: 0
+        pos_y: -2795108.8
+        pos_z: 6370539.2
+        vel_x: 0
+        vel_y: 6931.63
+        vel_z: 3041.29
+
+      # Same instant as the serving cell's t_service: satellite 2 starts serving as satellite 1 stops.
+      t_service_start: '2026-09-12T19:25:57'
+
+      use_state_vector: true            # the OAI UE only decodes positionVelocity-r17
+      ntn_ul_sync_validity_dur: 5
+
+      # The point of the whole file. Without it the switch is only ADVERTISED in SIB19 and the serving cell keeps
+      # flying satellite 1 past its horizon; with it, derive_post_switch_config() promotes satellite 2 to be the
+      # serving satellite at t_service, which is what makes the emulated channel follow.
+      promote_to_serving: true
+      promote_neighbors: false
+
+log:
+  filename: /tmp/gnb_leo_satswitch.log

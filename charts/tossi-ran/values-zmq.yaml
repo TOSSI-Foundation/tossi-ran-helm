@@ -1,0 +1,107 @@
+# radio.mode zmq: the gNB's IQ samples go over ZeroMQ to one simulated srsUE (srsRAN 4G 23.11
+# or later, charts/srsue-zmq). Hardware-free, like rfsim, but one UE per gNB.
+#
+#   helm install gnb charts/tossi-ran -f charts/tossi-ran/values-zmq.yaml
+#   helm install ue charts/srsue-zmq
+#
+# The cell is the OCUDU srsUE tutorial's (docs.ocudu.org, tutorials/srsue): 10 MHz FDD in
+# band 3 at 15 kHz, which is what srsUE supports, with the CORESET#0, search space, DCI
+# format and PRACH settings srsUE needs.
+#
+# The two ZeroMQ links: the gNB binds tcp://*:radio.zmq.txPort (downlink) and connects to
+# radio.zmq.ueAddr (uplink); srsUE does the mirror image. Both ends must use the same
+# sample rate (base_srate) and run in lockstep: neither advances without the other.
+
+radio:
+  mode: zmq
+  zmq:
+    txPort: 2000
+    # srsue-zmq installed as release `ue` in the same namespace
+    ueAddr: "ue-srsue-zmq:2001"
+
+# Software PHY at 10 MHz: well under the rfsim default's 40 MHz.
+resources:
+  requests:
+    cpu: 4
+    memory: 6Gi
+  limits:
+    cpu: 4
+    memory: 6Gi
+
+config:
+  gnb-config.yml: |-
+    cu_cp:
+      amf:
+        # The AMF's N2 address, reachable from the pod network. 192.168.70.132 is the AMF of
+        # the OAI CN5G docker compose of the TOSSI testbed; change it (or set core.amfAddr).
+        addr: 192.168.70.132
+        port: 38412
+        supported_tracking_areas:
+          - tac: 1
+            plmn_list:
+              - plmn: "00101"
+                tai_slice_support_list:
+                  - sst: 1
+      inactivity_timer: 7200
+
+    # ZeroMQ radio. tx_port must bind radio.zmq.txPort; rx_port is the UE's transmit socket.
+    ru_sdr:
+      device_driver: zmq
+      device_args: tx_port=tcp://*:{{ .Values.radio.zmq.txPort }},rx_port=tcp://{{ .Values.radio.zmq.ueAddr }},base_srate=11.52e6
+      srate: 11.52
+      tx_gain: 0
+      rx_gain: 0
+
+    cell_cfg:
+      dl_arfcn: 368500
+      band: 3
+      channel_bandwidth_MHz: 10
+      common_scs: 15
+      plmn: "00101"
+      tac: 1
+      pci: 1
+      slicing:
+        - sst: 1
+      pdcch:
+        common:
+          ss0_index: 0
+          coreset0_index: 6
+        dedicated:
+          ss2_type: common
+          dci_format_0_1_and_1_1: false
+      prach:
+        prach_config_index: 1
+        total_nof_ra_preambles: 64
+        nof_ssb_per_ro: 1
+        nof_cb_preambles_per_ssb: 64
+      pdsch:
+        mcs_table: qam64
+      pusch:
+        mcs_table: qam64
+
+    log:
+      filename: /var/log/tossi-ran/gnb.log
+      all_level: warning
+      ngap_level: info
+      rrc_level: info
+      hex_max_size: 0
+
+    pcap:
+      mac_enable: false
+      mac_filename: /var/log/tossi-ran/gnb_mac.pcap
+      ngap_enable: false
+      ngap_filename: /var/log/tossi-ran/gnb_ngap.pcap
+
+    metrics:
+      autostart_stdout_metrics: true
+      enable_json: false
+      enable_log: true
+      layers:
+        enable_sched_ue: true
+      periodicity:
+        du_report_period: 1000
+
+    remote_control:
+      bind_addr: 0.0.0.0
+      enabled: false
+      port: 8001

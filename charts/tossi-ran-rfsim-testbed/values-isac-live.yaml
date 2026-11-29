@@ -1,0 +1,101 @@
+# ISAC live simulation (the NMS's ISAC > Simulation, stack isac-live-sim): the split gNB of values-cu-du.yaml with the
+# DU's rfsim channel ray traced by Sionna, and one ISAC UE that senses the CSI-RS it receives.
+#
+#   DU   the sionna image's `sionna` driver: rfsimulator plus a channel whose taps come over ZMQ from the ISAC simulation
+#        service's publisher (live=tcp://__LIVE_CHANNEL__); until the first update the channel passes through
+#   UE   isac-node's nr-uesoftmodem: --isac-udp streams its CSI-RS channel estimates to the service's receiver
+#        (an IP literal: the UE parses it with inet_pton); a keepalive ping holds it RRC_CONNECTED
+#
+#   helm install isac-live charts/tossi-ran-rfsim-testbed -f charts/tossi-ran-rfsim-testbed/values-cu-du.yaml \
+#     -f <this file, __LIVE_CHANNEL__ replaced by host:port> --set-string 'ue.extraArgs={--isac-udp,<ip>:5556,...}'
+#
+# The image's DU takes at most 64 taps a channel update (~150 m of delay spread at 61.44 Msps): the publisher clamps.
+
+du:
+  image:
+    variant: sionna
+  config:
+    du-config.yml: |-
+      f1ap:
+        # Keep trying until the CU is up, so the two releases can start in any order.
+        retry_connection: true
+      f1u:
+        peer_port: 2151
+
+      # rfsimulator radio with the Sionna channel. serverport must equal .Values.radio.rfsim.port.
+      ru_sdr:
+        device_driver: sionna
+        device_args: serverport=4043,live=tcp://__LIVE_CHANNEL__
+        srate: 61.44
+        tx_gain: 80
+        rx_gain: 40
+
+      expert_phy:
+        allow_request_on_empty_uplink_slot: true
+
+      cell_cfg:
+        pusch:
+          dmrs_additional_position: 2   # OAI nrUE mis-decodes PUSCH with DMRS pos1 (26.10 default)
+        dl_arfcn: 632628                # 3489.42 MHz: the cell the service's tracer and receiver are set for
+        band: 78
+        channel_bandwidth_MHz: 40
+        common_scs: 30
+        plmn: "00101"
+        tac: 1
+        pci: 1
+        nof_antennas_dl: 1
+        nof_antennas_ul: 1
+        slicing:
+          - sst: 1
+        tdd_ul_dl_cfg:
+          dl_ul_tx_period: 5
+          nof_dl_slots: 3
+          nof_dl_symbols: 10
+          nof_ul_slots: 1
+          nof_ul_symbols: 2
+        csi:
+          csi_rs_enabled: true          # what the ISAC UE senses
+        # a ray-traced channel fades: keep a UE through what the plain rfsimulator never shows (the Sionna config's)
+        prach:
+          preamble_trans_max: 200
+          total_nof_ra_preambles: 64
+        pucch:
+          nof_cell_csi_res: 8
+          max_consecutive_kos: 1000000
+        sib:
+          n310: 10
+          t310: 2000
+          n311: 1
+          t311: 3000
+        pdcch:
+          common:
+            ss1_n_candidates: [0, 0, 2, 1, 0]
+
+      # stdout: the service reads the scheduler metrics through the deploy agent's pod logs
+      log:
+        filename: stdout
+        all_level: warning
+        hex_max_size: 0
+
+      metrics:
+        autostart_stdout_metrics: true
+        enable_log: true
+        layers:
+          enable_sched: true
+          enable_sched_ue: true
+        periodicity:
+          du_report_period: 1000
+
+ue:
+  replicaCount: 1
+  podManagementPolicy: Parallel
+  # the cell above, as the UE dials it
+  radio:
+    prb: 106
+    numerology: 1
+    band: 78
+    frequency: 3489420000
+    ssb: 42
+  keepalive:
+    enabled: true
+    interval: "0.2"

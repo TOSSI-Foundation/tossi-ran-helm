@@ -1,0 +1,15 @@
+dependencies:
+- name: tossi-ran
+  repository: file://../tossi-ran
+  version: 0.3.0
+- name: tossi-ran-cu
+  repository: file://../tossi-ran-cu
+  version: 0.1.0
+- name: tossi-ran-du
+  repository: file://../tossi-ran-du
+  version: 0.1.0
+- name: oai-nrue-rfsim
+  repository: file://../oai-nrue-rfsim
+  version: 0.1.0
+digest: sha256:9b645cef126be7f6adc7463859fef40a4cccae23b1228b794946e257a7574988
+generated: "2026-11-24T02:23:30.21764993Z"

@@ -1,0 +1,6 @@
+srsUE {{ .Values.subscriber.imsi }} over ZeroMQ: downlink from {{ .Values.zmq.gnbAddr }}, uplink socket {{ include "srsue.fullname" . }}:{{ .Values.zmq.txPort }}.
+The gNB (tossi-ran, values-zmq.yaml) must have radio.zmq.ueAddr={{ include "srsue.fullname" . }}:{{ .Values.zmq.txPort }}.
+
+Ready once the PDU session is up (tun_srsue has an address). Then:
+  kubectl -n {{ .Release.Namespace }} exec {{ include "srsue.fullname" . }}-0 -- ping -I tun_srsue -c 3 <data network address>
+  tools/k8s-e2e.sh -n {{ .Release.Namespace }} -r {{ .Release.Name }} -D <data network address>

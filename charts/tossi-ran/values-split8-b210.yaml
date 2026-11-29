@@ -1,0 +1,122 @@
+# radio.mode split8 with a USB USRP: B210 (also B200, B200mini, B205mini: same device_args).
+# Split 8 keeps the whole PHY in the gNB and streams IQ samples to the USRP over UHD.
+#
+#   helm install gnb charts/tossi-ran -f charts/tossi-ran/values-split8-b210.yaml \
+#     --set core.amfAddr=<AMF N2 address>
+#
+# On the node (see docs/radio-modes.md):
+#   - the B210 on a USB 3 port (lsusb shows 2500:0020); "Operating over USB 2" in the gNB
+#     log means the wrong port or cable, and 20 MHz will underflow
+#   - CPU frequency governor "performance"; a low-latency kernel helps
+#   - nothing else claims the USRP (no uhd_usrp_probe running on the host)
+# The image carries the B2xx FPGA and firmware images (UHD_IMAGES_DIR), which UHD loads
+# on every start.
+#
+# Cell: the B200 example (configs/gnb_rf_b200_tdd_n78_20mhz.yml): 20 MHz TDD in n78 at
+# 30 kHz, 23.04 Msps with the sc12 wire format so it fits USB 3. Pick a dl_arfcn you are
+# licensed for and adjust the gains to your RF path (cabled with attenuators, or antennas).
+
+radio:
+  mode: split8
+  split8:
+    usb:
+      enabled: true
+
+# A B2xx re-enumerates on the USB bus once UHD has loaded its firmware, and the container
+# must open the new device node: privileged, as root (the node's udev rules, if any, do not
+# apply inside the container). Privileged also covers SYS_NICE for the real-time threads.
+podSecurityContext:
+  runAsNonRoot: false
+  runAsUser: 0
+  runAsGroup: 0
+  fsGroup: 0
+securityContext:
+  privileged: true
+  allowPrivilegeEscalation: true
+  capabilities:
+    drop: []
+    add:
+      - SYS_NICE
+      - IPC_LOCK
+      - PERFMON
+
+# Upper PHY, lower PHY and UHD streaming. Equal requests and limits give the pod Guaranteed
+# QoS, and exclusive cores with the kubelet's static CPU manager policy.
+resources:
+  requests:
+    cpu: 6
+    memory: 8Gi
+  limits:
+    cpu: 6
+    memory: 8Gi
+
+config:
+  gnb-config.yml: |-
+    cu_cp:
+      amf:
+        # The AMF's N2 address, reachable from the pod network (or set core.amfAddr).
+        addr: 192.168.70.132
+        port: 38412
+        supported_tracking_areas:
+          - tac: 1
+            plmn_list:
+              - plmn: "00101"
+                tai_slice_support_list:
+                  - sst: 1
+      inactivity_timer: 7200
+
+    ru_sdr:
+      device_driver: uhd
+      # num_*_frames=64: deeper USB transfer queues, fewer under/overflows on a busy host.
+      # Add serial=<serial> when more than one B2xx is attached.
+      device_args: type=b200,num_recv_frames=64,num_send_frames=64
+      # internal, external (10 MHz + PPS on the SMA inputs) or gpsdo (B210 GPSDO module)
+      clock: internal
+      sync: internal
+      srate: 23.04
+      otw_format: sc12
+      tx_gain: 50
+      rx_gain: 60
+
+    cell_cfg:
+      dl_arfcn: 632628
+      band: 78
+      channel_bandwidth_MHz: 20
+      common_scs: 30
+      plmn: "00101"
+      tac: 1
+      pci: 1
+      slicing:
+        - sst: 1
+
+    # The USRP examples' PUSCH channel estimation, for a real radio channel.
+    expert_phy:
+      pusch_channel_estimator_td_strategy: average
+      pusch_channel_estimator_cfo_compensation: true
+
+    log:
+      filename: /var/log/tossi-ran/gnb.log
+      all_level: warning
+      ngap_level: info
+      rrc_level: info
+      hex_max_size: 0
+
+    pcap:
+      mac_enable: false
+      mac_filename: /var/log/tossi-ran/gnb_mac.pcap
+      ngap_enable: false
+      ngap_filename: /var/log/tossi-ran/gnb_ngap.pcap
+
+    metrics:
+      autostart_stdout_metrics: true
+      enable_json: false
+      enable_log: true
+      layers:
+        enable_sched_ue: true
+      periodicity:
+        du_report_period: 1000
+
+    remote_control:
+      bind_addr: 0.0.0.0
+      enabled: false
+      port: 8001

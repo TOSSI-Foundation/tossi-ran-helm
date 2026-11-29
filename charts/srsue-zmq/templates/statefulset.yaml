@@ -1,0 +1,99 @@
+{{- include "srsue.validate" . }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "srsue.fullname" . }}
+  labels:
+    {{- include "srsue.labels" . | nindent 4 }}
+spec:
+  # One UE: a ZeroMQ link joins exactly one gNB and one UE.
+  replicas: 1
+  serviceName: {{ include "srsue.fullname" . }}
+  selector:
+    matchLabels:
+      {{- include "srsue.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+      labels:
+        {{- include "srsue.labels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      # srsue detaches from the network on SIGTERM before it exits.
+      terminationGracePeriodSeconds: 15
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "srsue.fullname" . }}
+            defaultMode: 0755
+      containers:
+        - name: srsue
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          command:
+            {{- toYaml .Values.initCommand | nindent 12 }}
+          args:
+            - /etc/srsue/entrypoint.sh
+            {{- range .Values.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
+          env:
+            - name: UE_IMSI
+              value: {{ .Values.subscriber.imsi | quote }}
+            - name: ZMQ_GNB_ADDR
+              value: {{ .Values.zmq.gnbAddr | quote }}
+            - name: TUNNEL_ROUTES
+              value: {{ join " " .Values.tunnel.routes | quote }}
+            - name: UE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "srsue.secretName" . }}
+                  key: key
+            - name: UE_OPC
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "srsue.secretName" . }}
+                  key: opc
+          ports:
+            - name: zmq
+              containerPort: {{ .Values.zmq.txPort }}
+              protocol: TCP
+          {{- if .Values.readinessProbe.enabled }}
+          # Ready = registered with a PDU session: the tunnel has an IPv4 address.
+          readinessProbe:
+            exec:
+              command: [ "/bin/sh", "-c", "ip -4 -o addr show tun_srsue | grep -q inet" ]
+            initialDelaySeconds: {{ .Values.readinessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.readinessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.readinessProbe.timeoutSeconds }}
+            failureThreshold: {{ .Values.readinessProbe.failureThreshold }}
+            successThreshold: {{ .Values.readinessProbe.successThreshold }}
+          {{- end }}
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/srsue
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

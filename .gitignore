@@ -1,0 +1,7 @@
+# vendored NVIDIA MathDx SDK (licensed, 182 MB): fetched next to the image build, not kept in git
+images/tossi-ran-images/third_party/
+__pycache__/
+*.log
+
+# the per-node copies of site values a deploy writes (a node whose fronthaul port differs from the site values)
+.site-run/

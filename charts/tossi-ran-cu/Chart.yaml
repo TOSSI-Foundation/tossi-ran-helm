@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
+apiVersion: v2
+name: tossi-ran-cu
+description: "TOSSI RAN CU (ocu, CU-CP and CU-UP) - N2/N3 to the 5G core, F1 to one or more tossi-ran-du"
+kubeVersion: ">= 1.24.0-0"
+icon: https://gitlab.com/ocudu/ocudu_elements/ocudu_helm/-/raw/main/docs/logo.png
+home: https://tossi.org/docs/ran-integration/rfsim-testbed/
+sources:
+- https://github.com/TOSSI-Foundation/OCUDU-RAN
+- https://gitlab.com/ocudu/ocudu_elements/ocudu_helm
+- https://gitlab.com/ocudu/ocudu
+keywords:
+- tossi-ran
+- tossi
+- 5g
+- ran
+- oran
+- cu
+- f1
+- ngap
+annotations:
+  artifacthub.io/category: networking
+  artifacthub.io/license: BSD-3-Clause-Open-MPI
+  artifacthub.io/operator: "false"
+  artifacthub.io/prerelease: "true"
+  ocudu.io/upstream-chart: "ocudu-cu 1.15.0 (ocudu_helm 1e934ea)"
+type: application
+version: 0.1.0
+appVersion: "dev_26_10-0fc9ea0"

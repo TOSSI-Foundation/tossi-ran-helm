@@ -1,0 +1,135 @@
+# radio.mode split7_2 over kernel sockets: O-RAN 7.2x fronthaul (ru_ofh) to an O-RU, sent with
+# raw Ethernet sockets on a host interface instead of DPDK. No SR-IOV, no hugepages, no vfio:
+# any NIC the node has. The kernel's per-packet cost limits it to light carriers (one cell of
+# 20-40 MHz, few antennas); for 100 MHz 4T4R use DPDK (values-split7_2-dpdk.yaml).
+#
+#   helm install du charts/tossi-ran-du -f charts/tossi-ran-du/values-split7_2-socket.yaml \
+#     --set f1.cuAddr=<cu release>-tossi-ran-cu-f1c
+#
+# On the node (see docs/radio-modes.md):
+#   - the fronthaul port (network_interface below) up, cabled to the O-RU or its switch, with
+#     MTU 9000 available (the DU sets it); VLAN-tagged frames reach the DU untagged, as
+#     the kernel or NIC strips the tag
+#   - PTP as for DPDK: ptp4l on the port's PHC, phc2sys to the system clock
+#   - the O-RU configured for the same VLAN, eAxC IDs, compression and bandwidth
+#
+# The pod: hostNetwork, to use the host's port; uid 0 with NET_RAW (raw socket) and NET_ADMIN
+# (interface MTU), because the gnb binary's file capabilities do not include those two and
+# Kubernetes does not raise added capabilities for a non-root process.
+#
+# Cell and fronthaul: 40 MHz TDD in n78, 2x2, with the timing of the OCUDU LiteOn guide.
+# Take ru_ofh and cell_cfg for your O-RU from its OCUDU integration guide.
+
+radio:
+  mode: split7_2
+
+network:
+  hostNetwork: true
+  # The address the DU binds F1 to. Empty: the pod IP, here the node's main address.
+  bindAddress: ""
+
+podSecurityContext:
+  runAsNonRoot: false
+  runAsUser: 0
+  runAsGroup: 0
+  fsGroup: 0
+securityContext:
+  privileged: false
+  allowPrivilegeEscalation: true
+  capabilities:
+    drop: ["ALL"]
+    add:
+      - SYS_NICE
+      - IPC_LOCK
+      - PERFMON
+      - NET_RAW
+      - NET_ADMIN
+
+resources:
+  requests:
+    cpu: 8
+    memory: 8Gi
+  limits:
+    cpu: 8
+    memory: 8Gi
+
+config:
+  du-config.yml: |-
+    # F1 to the CU: f1.cuAddr sets f1ap.addrs; the bind addresses are filled in at start
+    # (network.bindAddress, or the pod IP). tossi-ran-cu binds F1-U to 2151.
+    f1ap:
+      retry_connection: true
+    f1u:
+      peer_port: 2151
+
+    ru_ofh:
+      t1a_max_cp_dl: 350
+      t1a_min_cp_dl: 200
+      t1a_max_cp_ul: 350
+      t1a_min_cp_ul: 200
+      t1a_max_up: 300
+      t1a_min_up: 0
+      ta4_max: 500
+      ta4_min: 0
+      is_prach_cp_enabled: true
+      ignore_ecpri_seq_id: true
+      compr_method_ul: bfp
+      compr_bitwidth_ul: 9
+      compr_method_dl: bfp
+      compr_bitwidth_dl: 9
+      compr_method_prach: bfp
+      compr_bitwidth_prach: 9
+      enable_ul_static_compr_hdr: true
+      enable_dl_static_compr_hdr: true
+      iq_scaling: 5.0
+      cells:
+        - network_interface: enp1s0f1
+          ru_mac_addr: e8:c7:4f:25:7f:00
+          du_mac_addr: 80:61:5f:0d:df:00
+          vlan_tag_cp: 5
+          vlan_tag_up: 5
+          prach_port_id: [0]
+          dl_port_id: [0, 1]
+          ul_port_id: [0, 1]
+
+    cell_cfg:
+      dl_arfcn: 649980
+      band: 78
+      channel_bandwidth_MHz: 40
+      common_scs: 30
+      plmn: "00101"
+      tac: 1
+      pci: 1
+      nof_antennas_dl: 2
+      nof_antennas_ul: 2
+      slicing:
+        - sst: 1
+      prach:
+        prach_config_index: 159
+        prach_root_sequence_index: 1
+        zero_correlation_zone: 0
+        prach_frequency_start: 2
+
+    log:
+      filename: /var/log/tossi-ran/du.log
+      all_level: warning
+      hex_max_size: 0
+
+    pcap:
+      mac_enable: false
+      mac_filename: /var/log/tossi-ran/du_mac.pcap
+
+    metrics:
+      autostart_stdout_metrics: true
+      enable_json: false
+      enable_log: true
+      layers:
+        enable_sched_ue: true
+        enable_ru: true
+      periodicity:
+        du_report_period: 1000
+
+    remote_control:
+      bind_addr: 0.0.0.0
+      enabled: false
+      port: 8001

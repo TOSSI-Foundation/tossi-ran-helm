@@ -1,0 +1,61 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "srsue.fullname" . }}
+  labels:
+    {{- include "srsue.labels" . | nindent 4 }}
+data:
+  entrypoint.sh: |
+{{ .Files.Get "resources/entrypoint.sh" | indent 4 }}
+  # srsUE 5G SA over ZeroMQ, as the OCUDU srsUE tutorial's ue_zmq.conf. The key and OPc are
+  # passed on the command line from the Secret, not stored here.
+  ue.conf: |
+    [rf]
+    freq_offset = 0
+    tx_gain = {{ .Values.radio.txGain }}
+    rx_gain = {{ .Values.radio.rxGain }}
+    srate = {{ .Values.radio.srate }}
+    nof_antennas = 1
+    device_name = zmq
+    device_args = tx_port=tcp://*:{{ .Values.zmq.txPort }},rx_port=tcp://{{ .Values.zmq.gnbAddr }},base_srate={{ .Values.zmq.baseSrate }}
+
+    [rat.eutra]
+    dl_earfcn = 2850
+    nof_carriers = 0
+
+    [rat.nr]
+    bands = {{ .Values.radio.band }}
+    nof_carriers = 1
+    max_nof_prb = {{ .Values.radio.nofPrb }}
+    nof_prb = {{ .Values.radio.nofPrb }}
+
+    [pcap]
+    enable = none
+
+    [log]
+    all_level = {{ .Values.logLevel }}
+    phy_lib_level = none
+    all_hex_limit = 32
+    filename = stdout
+    file_max_size = -1
+
+    [usim]
+    mode = soft
+    algo = milenage
+    imsi = {{ .Values.subscriber.imsi }}
+    imei = {{ .Values.subscriber.imei }}
+
+    [rrc]
+    release = 15
+    ue_category = 4
+
+    [nas]
+    apn = {{ .Values.subscriber.dnn }}
+    apn_protocol = ipv4
+
+    [gw]
+    ip_devname = tun_srsue
+    ip_netmask = 255.255.255.0
+
+    [gui]
+    enable = false

@@ -1,0 +1,23 @@
+# One simulated 5G UE (srsUE of srsRAN 4G) over ZeroMQ, for the tossi-ran chart's radio.mode zmq.
+# Layout and conventions follow oai-nrue-rfsim.
+apiVersion: v2
+name: srsue-zmq
+description: Simulated 5G NR UE (srsUE, srsRAN 4G) over the ZeroMQ radio, for testing a TOSSI RAN gNB (tossi-ran radio.mode zmq) without radio hardware
+kubeVersion: ">= 1.24.0-0"
+home: https://docs.ocudu.org/tutorials/srsue/
+sources:
+- https://github.com/srsran/srsRAN_4G
+keywords:
+- srsue
+- srsran
+- 5g
+- ue
+- zmq
+- simulation
+- testing
+annotations:
+  artifacthub.io/category: networking
+  artifacthub.io/prerelease: "true"
+type: application
+version: 0.1.0
+appVersion: "release_23_11"

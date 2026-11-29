@@ -1,0 +1,29 @@
+# dApps over the rfsimulator (the deploy agent's *-dapp stacks write the same from dapp_values): the dapp image variant,
+# two reference packages from the refs image, the E3 bridge, and the DU's dapp: block (the Class B reference scheduler in
+# evaluation, the Class C spectrum dApp). tools/chart-checks.sh renders it and --dryruns the config in the dApp image.
+radio:
+  mode: rfsim
+image:
+  variant: dapp
+  tag: "910c70d"
+dapp:
+  enabled: true
+  refs: [ref_scheduler_cpu, ref_spectrum_cpu]
+  e3Bridge:
+    enabled: true
+configOverlay:
+  dapp:
+    catalog_root: /opt/ocudu/dapps
+    native_preflight_helper: /usr/local/bin/ocudu-dapp-preflight
+    package_signature_mode: allow_unsigned
+    minimum_trust_policy_epoch: 0
+    local_e3:
+      socket_path: /run/ocudu/dapp-management.sock
+    e3ap_sctp:
+      bind_address: 127.0.0.1
+      port: 36423
+    scheduler_evaluation_only: true
+    package_manifests: [ref_scheduler_cpu.manifest.json, ref_spectrum_cpu.manifest.json]
+    initial_instances:
+      - {package_manifest: ref_scheduler_cpu.manifest.json, placement: in_process, backend: cpu, target: active}
+      - {package_manifest: ref_spectrum_cpu.manifest.json, placement: in_process, backend: cpu, target: active}

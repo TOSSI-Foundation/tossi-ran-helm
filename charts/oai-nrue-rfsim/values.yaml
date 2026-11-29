@@ -1,0 +1,197 @@
+# -- Number of simulated UEs. Each replica is one UE with its own subscriber.
+# Pod `<name>-N` uses IMSI `subscriber.imsiBase + N + 1` (so UE 1 is pod 0), the same
+# numbering as the TOSSI harness `rfsim_multi_ue.sh`. The OAI build used here supports up
+# to 64 UEs per gNB.
+replicaCount: 1
+
+# -- Container image configuration
+image:
+  # -- Container image repository: images/oai-nrue-rfsim/Dockerfile built from TOSSI OAI-RAN (branch rfsim_ocudu),
+  # on Docker Hub. A build of your own: push it to a registry the nodes pull from and change this (or UE_IMAGE).
+  repository: docker.io/adityagairola23/oai-nrue-rfsim
+  # -- Image pull policy
+  pullPolicy: IfNotPresent
+  # -- Image tag, `<os>-<fork commit>`. Always quote in values files.
+  tag: "ubuntu-24.04-595e3af"
+
+# -- Image pull secrets for private registries
+imagePullSecrets: []
+
+# -- Override the name of the chart
+nameOverride: ""
+
+# -- Override the full name of resources. Keep empty to allow several UE groups in one
+# namespace (`<release-name>-<chart-name>`).
+fullnameOverride: ""
+
+# -- Service account configuration
+# The chart always creates a ServiceAccount, so the pods never run as the namespace's
+# default account. Nothing in the pod uses the Kubernetes API, so the token is never mounted.
+serviceAccount:
+  # -- Additional service account annotations
+  annotations: {}
+
+# -- How UE pods are started.
+# `OrderedReady` (default) starts UE N+1 only once UE N is Ready, i.e. registered with a PDU
+# session up. That is the harness's attach stagger: UEs attaching all at once queue behind
+# one another in the core, and the gNB releases those that wait longer than 3 s for a PDU
+# session. `Parallel` starts them all at once.
+podManagementPolicy: OrderedReady
+
+# -- With `Parallel`: UE n waits n x attachStagger seconds before it starts, so a group of UEs attaches a few seconds
+# apart (the core does not queue them) while a UE the core rejects holds up no other. 0: no wait.
+attachStagger: 0
+
+# -- Additional pod annotations
+podAnnotations: {}
+
+# -- Extra labels applied to the StatefulSet and Pod template
+extraLabels: {}
+
+# -- rfsimulator connection to the gNB
+rfsim:
+  # -- Address of the gNB's rfsim server: the tossi-ran chart's `<fullname>-rfsim`
+  # Service, or an IP. Rendered with `tpl`, so it may reference the release
+  # (the tossi-ran-rfsim-testbed chart sets `{{ .Release.Name }}-gnb-rfsim`). Required.
+  serverAddr: ""
+  # -- rfsim server port. Must equal the gNB chart's `rfsim.port`.
+  serverPort: 4043
+
+# -- Radio parameters. They must describe the gNB's cell (tossi-ran `config`).
+# Defaults: the TOSSI 40 MHz n78 cell. For the 100 MHz cell use prb 273 and ssb 180.
+radio:
+  # -- Number of PRBs (`-r`): 106 for 40 MHz, 273 for 100 MHz at 30 kHz SCS
+  prb: 106
+  # -- Numerology (`--numerology`): 1 = 30 kHz SCS
+  numerology: 1
+  # -- NR band (`--band`)
+  band: 78
+  # -- Centre frequency in Hz (`-C`), dl_arfcn 632628 = 3489.42 MHz
+  frequency: 3489420000
+  # -- SSB offset (`--ssb`): 42 for 40 MHz, 180 for 100 MHz
+  ssb: 42
+  # -- UE capability file inside the image (`--uecap_file`)
+  uecapFile: /opt/oai-nr-ue/etc/uecap_ports1.xml
+
+# -- Subscriber data. The defaults match the TOSSI testbed's OAI CN5G database
+# (tools/rfsim/provision.sql provisions IMSIs 001010000000001-60 with the key and OPc of
+# the first subscriber, which are also OAI's built-in UE defaults).
+subscriber:
+  # -- printf format of the IMSI, given `imsiBase + ordinal + 1`. Empty: the PLMN
+  # (`global.core.plmn`, default 00101) padded to 15 digits, i.e. "00101%010d".
+  imsiFormat: ""
+  # -- Offset added to every UE's number, to run several UE groups against one core
+  imsiBase: 0
+  # -- Name of an existing Secret with keys `key` and `opc`. Empty uses `key`/`opc` below.
+  existingSecret: ""
+  # -- Subscriber key K (hex). Empty with no existingSecret uses OAI's built-in default.
+  key: ""
+  # -- Operator key OPc (hex). Empty with no existingSecret uses OAI's built-in default.
+  opc: ""
+  # -- Data network name of the PDU session. Empty: `global.core.dnn`, else `oai`.
+  dnn: ""
+  # -- S-NSSAI slice/service type. Empty: `global.core.sst`, else 1.
+  sst: ""
+  # -- S-NSSAI slice differentiator as a decimal integer (1 for 0x000001). Empty:
+  # `global.core.sd`, else none.
+  sd: ""
+
+# -- UE tunnel (`oaitun_ue1`) settings, applied once the PDU session is up
+tunnel:
+  # -- Tunnel MTU (the harness default)
+  mtu: 1400
+  # -- Destinations routed through the tunnel, e.g. the data network `192.168.70.135/32`.
+  # Empty: traffic uses the tunnel only when bound to it (`ping -I oaitun_ue1`,
+  # `iperf3 -B <tunnel ip>`), as the harness does. Never route the gNB's address here: the
+  # rfsim link itself runs over the pod network.
+  routes: []
+
+# -- Extra arguments appended to the nr-uesoftmodem command line
+extraArgs: []
+
+keepalive:
+  # -- a sidecar pinging through the tunnel (an ISAC UE: CSI-RS flows only to an RRC_CONNECTED UE)
+  enabled: false
+  # -- what to ping: the core's data network side (e.g. the UPF's N6 or the DNN gateway)
+  target: ""
+  # -- seconds between pings ("0.2" as the ISAC testbed; below 0.2 needs root in the sidecar)
+  interval: "0.2"
+  # -- the sidecar's image: any with ping and ip (not every UE image has ping: isac-node has none)
+  image: docker.io/library/busybox:1.36
+
+# -- OAI UE config file (libconfig text), passed as `-O`. Empty: none, everything comes from the
+# command line. Needed for what has no command-line form, e.g. the NTN `position0` and the LEO
+# `SAT_LEO_TRANS` channelmod. The command-line subscriber settings above still override it.
+ueConfig: ""
+
+# -- Init process used as container PID 1. It forwards SIGTERM to nr-uesoftmodem, which
+# sends a NAS Deregistration Request and exits within 5 s, so deleting a UE pod
+# deregisters it cleanly instead of leaving it registered in the core.
+initCommand:
+  - /usr/bin/catatonit
+  - --
+
+# -- Seconds Kubernetes waits after SIGTERM. OAI exits at most 5 s after deregistering.
+terminationGracePeriodSeconds: 15
+
+# -- Pod-level security context. nr-uesoftmodem creates and configures the tunnel
+# interface, which needs root in the pod's network namespace.
+podSecurityContext:
+  runAsUser: 0
+  runAsGroup: 0
+
+# -- Container-level security context.
+# NET_ADMIN: create and address `oaitun_ue1`. MKNOD: create /dev/net/tun when the runtime
+# does not provide it (the default device cgroup allows it). NET_RAW: ping. SYS_NICE: the
+# UE raises its thread priorities.
+securityContext:
+  privileged: false
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+    add:
+      - NET_ADMIN
+      - NET_RAW
+      - MKNOD
+      - SYS_NICE
+
+# -- Readiness: Ready once the PDU session is up, i.e. `oaitun_ue1` has an IPv4 address.
+readinessProbe:
+  enabled: true
+  initialDelaySeconds: 5
+  periodSeconds: 2
+  timeoutSeconds: 2
+  failureThreshold: 3
+  successThreshold: 1
+
+# -- Liveness: restart a UE that has no PDU session after `initialDelaySeconds` (counted from its start, not from the end
+# of its attachStagger wait: a waiting UE passes). This is the
+# harness's retry loop: a UE whose session the gNB released stays idle and never retries.
+# With keepalive on, a UE whose tunnel received nothing since the last look fails it too (failureThreshold looks in a row).
+livenessProbe:
+  enabled: true
+  initialDelaySeconds: 120
+  periodSeconds: 15
+  timeoutSeconds: 2
+  failureThreshold: 4
+  successThreshold: 1
+
+# -- Resource requests and limits for each UE. Required: requests and limits must each set
+# cpu and memory. One UE decodes the whole downlink in software; with less CPU the
+# simulation runs slower than real time (still correct, throughput scales down with it).
+resources:
+  limits:
+    cpu: 2
+    memory: 2Gi
+  requests:
+    cpu: 500m
+    memory: 512Mi
+
+# -- Node selector for pod assignment
+nodeSelector: {}
+
+# -- Tolerations for pod assignment
+tolerations: []
+
+# -- Pod affinity configuration
+affinity: {}

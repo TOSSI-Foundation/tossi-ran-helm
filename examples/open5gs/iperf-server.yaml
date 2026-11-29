@@ -1,0 +1,40 @@
+# iperf3 servers on ports 5201-5208 (one per UE, as tools/k8s-e2e.sh and the testbed's helm
+# test expect) for measuring throughput through UEs on a core with no data-network host of its
+# own. UE traffic leaves the Open5GS UPF NATed onto the pod network, so this pod's IP is the
+# "data network" address: it answers ping and iperf3.
+#
+# Uses the UE image, which already has iperf3 and is present on the node.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: iperf-server
+  labels:
+    app.kubernetes.io/name: iperf-server
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: iperf-server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: iperf-server
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+      containers:
+        - name: iperf3
+          image: docker.io/adityagairola23/oai-nrue-rfsim:ubuntu-24.04-595e3af
+          imagePullPolicy: IfNotPresent
+          command: ["/usr/bin/catatonit", "--", "/bin/sh", "-c"]
+          args:
+            - for p in 5201 5202 5203 5204 5205 5206 5207 5208; do iperf3 -s -p $p & done; wait
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests: {cpu: 100m, memory: 64Mi}
+            limits: {cpu: "1", memory: 256Mi}

@@ -1,0 +1,170 @@
+# radio.mode split7_2 against the TOSSI RAN RU emulator (charts/tossi-ran-ru-emulator) on one node, with
+# no fronthaul NIC: the two ends of a veth pair stand in for the DU port and the O-RU port.
+# It tests the gNB's fronthaul end to end (C-plane and U-plane in both directions, eCPRI,
+# VLAN, BFP compression, timing windows, PRACH), not over-the-air radio.
+#
+#   sudo tools/ofh-veth.sh up        # ofh-du (02:00:00:00:00:01) <-> ofh-ru (02:00:00:00:00:02)
+#   helm install ru charts/tossi-ran-ru-emulator
+#   helm install gnb charts/tossi-ran -f charts/tossi-ran/values-split7_2-ru-emulator.yaml \
+#     --set network.bindAddress=<node address facing the core>
+#   tools/k8s-split72-test.sh        # checks both ends
+#
+# Raw sockets on ofh-du (like values-split7_2-socket.yaml): hostNetwork, uid 0, NET_RAW and
+# NET_ADMIN. A 20 MHz 1x1 carrier keeps the kernel path and an ordinary node well within
+# real time.
+#
+# Timing: the emulator's reception windows (t2a_* in its config) contain the gNB's transmit
+# windows (t1a_* below) with room on both sides, so scheduling jitter of a node that is not
+# tuned for real time is not counted as late. The emulator answers each uplink C-plane
+# message at once, before the symbol's air time, so the gNB counts uplink U-plane as early;
+# that is how the emulator works, and the gNB still uses the data.
+#
+# PRACH: C-plane for PRACH on (is_prach_cp_enabled), which is what makes the emulator send
+# PRACH U-plane, carrying a real format B4 preamble (root 1, preamble 0) that the gNB must
+# detect, on eAxC 4. Keep prach_* below and the emulator's prach_* the same.
+
+radio:
+  mode: split7_2
+
+network:
+  hostNetwork: true
+  # The node address facing the core; the chart refuses to render without it.
+  bindAddress: ""
+
+podSecurityContext:
+  runAsNonRoot: false
+  runAsUser: 0
+  runAsGroup: 0
+  fsGroup: 0
+securityContext:
+  privileged: false
+  allowPrivilegeEscalation: true
+  capabilities:
+    drop: ["ALL"]
+    add:
+      - SYS_NICE
+      - IPC_LOCK
+      - PERFMON
+      - NET_RAW
+      - NET_ADMIN
+
+resources:
+  requests:
+    cpu: 4
+    memory: 6Gi
+  limits:
+    cpu: 6
+    memory: 6Gi
+
+config:
+  gnb-config.yml: |-
+    cu_cp:
+      amf:
+        # The AMF's N2 address (or set core.amfAddr).
+        addr: 192.168.70.132
+        port: 38412
+        supported_tracking_areas:
+          - tac: 1
+            plmn_list:
+              - plmn: "00101"
+                tai_slice_support_list:
+                  - sst: 1
+      inactivity_timer: 7200
+
+    ru_ofh:
+      t1a_max_cp_dl: 400
+      t1a_min_cp_dl: 250
+      t1a_max_cp_ul: 400
+      t1a_min_cp_ul: 250
+      t1a_max_up: 300
+      t1a_min_up: 100
+      ta4_max: 500
+      ta4_min: 0
+      is_prach_cp_enabled: true
+      compr_method_ul: bfp
+      compr_bitwidth_ul: 9
+      compr_method_dl: bfp
+      compr_bitwidth_dl: 9
+      compr_method_prach: bfp
+      compr_bitwidth_prach: 9
+      # The emulator puts a compression header (udCompHdr) in each uplink section, so the
+      # gNB must not assume a static one there.
+      enable_ul_static_compr_hdr: false
+      enable_dl_static_compr_hdr: true
+      iq_scaling: 1.0
+      cells:
+        - network_interface: ofh-du
+          ru_mac_addr: 02:00:00:00:00:02
+          du_mac_addr: 02:00:00:00:00:01
+          vlan_tag_cp: 5
+          vlan_tag_up: 5
+          # PRACH on its own eAxC, as O-RUs do: the gNB numbers C-plane messages per eAxC,
+          # so PRACH sharing eAxC 0 with PUSCH would interleave two sequences the RU checks
+          # separately.
+          prach_port_id: [4]
+          dl_port_id: [0]
+          ul_port_id: [0]
+
+    cell_cfg:
+      dl_arfcn: 650000
+      band: 78
+      channel_bandwidth_MHz: 20
+      common_scs: 30
+      plmn: "00101"
+      tac: 1
+      pci: 1
+      nof_antennas_dl: 1
+      nof_antennas_ul: 1
+      slicing:
+        - sst: 1
+      prach:
+        prach_config_index: 159
+        prach_root_sequence_index: 1
+        zero_correlation_zone: 0
+        prach_frequency_start: 0
+      tdd_ul_dl_cfg:
+        dl_ul_tx_period: 10
+        nof_dl_slots: 7
+        nof_dl_symbols: 6
+        nof_ul_slots: 2
+        nof_ul_symbols: 4
+
+    # The fronthaul symbol clock spins instead of sleeping between symbols. On a node not
+    # tuned for real time a sleep of a few microseconds can overrun by
+    # hundreds, the clock skips symbols and packets leave late. Costs one core.
+    expert_execution:
+      threads:
+        ofh:
+          enable_busy_waiting: true
+
+    # PHY and MAC at info: the PRACH detections and RARs the test looks for.
+    log:
+      filename: /var/log/tossi-ran/gnb.log
+      all_level: warning
+      phy_level: info
+      mac_level: info
+      ofh_level: warning
+      ngap_level: info
+      rrc_level: info
+      hex_max_size: 0
+
+    pcap:
+      mac_enable: false
+      mac_filename: /var/log/tossi-ran/gnb_mac.pcap
+      ngap_enable: false
+      ngap_filename: /var/log/tossi-ran/gnb_ngap.pcap
+
+    metrics:
+      autostart_stdout_metrics: true
+      enable_json: false
+      enable_log: true
+      layers:
+        enable_sched_ue: true
+        enable_ru: true
+      periodicity:
+        du_report_period: 1000
+
+    remote_control:
+      bind_addr: 0.0.0.0
+      enabled: false
+      port: 8001

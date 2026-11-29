@@ -1,0 +1,743 @@
+# The stacks the TOSSI RAN deploy agent (agent/ran_agent.py) deploys: every one is Helm releases of this package's
+# charts with the TOSSI RAN images, nothing built or run on the host.
+#
+# Per stack: `rel` the Helm releases it owns (the first one names its job's REL); `images` what its pods run (TOSSI
+# image names come from the registry setting, `ue` is the UE_IMAGE setting); `needs` what check() verifies beyond
+# the rendered manifests; `prep` writes generated values into $OUT right before the install; `run` the install
+# (bash, one line per command); `render` replaces the default render (run with `helm upgrade --install` turned into
+# `helm template`); `status` tested | untested | broken, with `note` saying what a run on real hardware or the
+# 2026-11 test campaign showed.
+#
+# The run lines may use: $H (this package), $OCUDU (an OCUDU-RAN tree, for configs/ntn), $OUT (the job's dir),
+# $REL, $NMS (the NMS block values file, empty when the stack has none), every setting ($AMF, $BIND, $UES, ...),
+# and the helpers the agent defines: $(core) global.core.* from the core settings, $(img <values prefix>) the
+# TOSSI image registry/tag, $(ueimg <prefix>) and $(sub <prefix>) the UE image and subscriber, $(bind <prefix>) the
+# node address facing the AMF (stacks that need `hostnet` only), $(pin <prefix>) the node a pod must run on (clusters
+# of more than one node), $NMSF (-f $NMS when set).
+
+knobs:
+  UES: {choices: ["1", "2", "4", "8"], def: "2", label: Simulated UEs, help: OAI nrUE pods over the rfsimulator}
+  NTN_UES: {key: UES, choices: ["1", "2", "4"], def: "1", label: Simulated UEs,
+            help: "one per NTN gNB: a second UE attaching made the gNB drop the first (radio link failure) in testing"}
+
+  # AI-RAN (ai-ran-*): the lifecycle of the DU's ML feature, always collect -> shadow -> closed-loop (AI studio)
+  ML_MODE: {choices: [collect, shadow, closed-loop], def: collect, label: ML mode,
+            help: "collect: the DU logs a dataset, no model; shadow: the model runs and is logged beside the baseline, not acted on; closed-loop: the model's decision is applied. Dataset logging stays on in every mode"}
+  MCS_ML_MODE: {key: ML_MODE, choices: [collect, closed-loop], def: collect, label: ML mode,
+                help: "collect: the DU logs a dataset; closed-loop: the model picks the UL MCS (ML UL MCS has no shadow mode)"}
+  SLICE_ML_MODE: {key: ML_MODE, choices: [collect], def: collect, label: ML mode,
+                  help: "collect: the cell runs two slices and the DU logs the slice datasets (Slice-ML has no model from AI studio yet)"}
+  # dApp stacks (*-dapp): what Class B (the scheduler dApp) may do. Restart-only (the DU's dapp: block)
+  DAPP_MODE: {choices: [evaluation, authority], def: evaluation, label: dApp mode,
+              help: "evaluation: a Class-B dApp's decisions are checked, then thrown away (the DU schedules as without it); authority: they are applied, within DAPP_ALLOW. New dApps start in evaluation"}
+  SIM_UE: {choices: ["0", "1", "2", "4"], def: "1", label: Simulated UEs,
+           help: "OAI nrUEs on the DU's rfsimulator, pinging the core's data network (the uplink traffic the datasets need); 0 for your own UE"}
+
+# AI-RAN: the DU's ML features (OCUDU dev_26_10, in every TOSSI image since ba333fef16), keyed by the flowchart's
+# AI-RAN choice (facets.ai). The ai-ran-* stacks run one each; every other RAN stack gets one variant per feature,
+# <stack>-<key> (the agent adds them), its gNB or DU config with the feature's block over it ($MLF, ml_values).
+#   label, knob   the NMS's name for it, and the ML mode knob its stacks take
+#   slices        more slices beside the core's one (cell_cfg.slicing)
+ai:
+  ml-mcs: &ai_ml_mcs
+    label: ML UL MCS
+    knob: MCS_ML_MODE
+    feature: ml_mcs
+    prefix: ul_mcs_dataset_
+    hot_swap: true
+    modes:
+      collect: {inference: {enabled: false}, dataset_logging: {enabled: true}}
+      closed-loop: {inference: {enabled: true}, dataset_logging: {enabled: true}}
+    models:
+      - {variant: gbm, label: Gradient-boosted trees, file: mcs_ml.model, path_key: model_path,
+         train: "python3 ml/training/train_export_mcs.py {IN} --out {OUT}/mcs_ml_model.inc --model-out {OUT}/mcs_ml.model",
+         args: [n-estimators, max-depth, lr, test-frac],
+         min_rows: 1000, min_why: "it trains only on first transmissions and needs 1000 of them"}
+  ml-bsr: &ai_ml_bsr
+    label: ML BSR periodicity
+    knob: ML_MODE
+    feature: bsr_ml
+    prefix: bsr_ml_dataset_
+    hot_swap: true
+    modes:
+      collect: {inference: {enabled: false}, actuation: {enabled: false}, dataset_logging: {enabled: true}}
+      shadow: {inference: {enabled: true}, actuation: {enabled: false}, dataset_logging: {enabled: true}}
+      closed-loop: {inference: {enabled: true}, actuation: {enabled: true}, dataset_logging: {enabled: true}}
+    # the BSR timer of upstream's collect run, so the datasets see periodic reports
+    extra: {cell_cfg: {mac_cell_group: {bsr_cfg: {periodic_bsr_timer: 40}}}}
+    models:
+      - {variant: svr, label: "SVR (random Fourier features)", file: bsr_periodicity.model, path_key: model_path,
+         train: "python3 ml/training/train_bsr_periodicity.py {IN} --model-out {OUT}/bsr_periodicity.model",
+         args: [window-size, test-frac, gamma, n-components, svr-c, svr-epsilon, min-samples],
+         min_rows: 200, min_why: "it needs --min-samples windowed samples, 200 by default"}
+  csi: &ai_csi
+    label: Predictive CSI
+    knob: ML_MODE
+    feature: csi_ml
+    prefix: csi_ml_dataset_
+    hot_swap: false
+    modes:
+      collect: {inference: {enabled: false}, dataset_logging: {enabled: true}}
+      shadow: {inference: {enabled: true, apply_to_mcs: false}, dataset_logging: {enabled: true}}
+      closed-loop: {inference: {enabled: true, apply_to_mcs: true}, dataset_logging: {enabled: true}}
+    models:
+      - {variant: gru, label: GRU, file: csi_gru.model, path_key: gru_model_path, set: {model_type: gru},
+         train: "python3 ml/training/train_export_csi_gru.py {IN} --model-out {OUT}/csi_gru.model",
+         args: [window-size, hidden, epochs, batch-size, lr, test-frac, seed, min-samples], gpu: true,
+         min_rows: 200, min_why: "it needs --min-samples windowed samples, 200 by default"}
+      - {variant: wiener, label: Wiener, file: csi_wiener.model, path_key: wiener_model_path, set: {model_type: wiener},
+         train: "python3 ml/training/train_export_csi_wiener.py {IN} --model-out {OUT}/csi_wiener.model",
+         args: [window-size, test-frac, min-samples],
+         min_rows: 200, min_why: "it needs --min-samples windowed samples, 200 by default"}
+  slice: &ai_slice
+    label: Slice-ML
+    knob: SLICE_ML_MODE
+    feature: slice_ml
+    prefix: slice_ml_
+    hot_swap: false
+    # a second slice beside the core's (configs/slicing.yml, slicemanager.yaml: eMBB sst 1, URLLC sst 2): the
+    # datasets see two slices share the cell. The slice manager's models (ml/slicemanager, 25 MB) are past a
+    # ConfigMap and AI studio does not train them yet: collect only
+    slices: [{sst: 2, sd: 1}]
+    modes:
+      collect: {inference: {enabled: false}, dataset_logging: {enabled: true}}
+    models: []
+
+stacks:
+  - name: rfsim-gnb
+    group: Simulation
+    desc: gNB over the rfsimulator; its simulated UEs are added on TossiRAN, UE simulator (tossi-ran-rfsim-testbed)
+    facets: {radio: rfsim, arch: mono, option: vanilla}
+    rel: rfsim
+    images: [tossi-ran-rfsim-mono]
+    needs: [core, hostnet]
+    nms: {values: $H/charts/tossi-ran/values.yaml, src: config, dst: gnb/config}
+    run: |
+      helm upgrade --install $REL "$H/charts/tossi-ran-rfsim-testbed" $NMSF $(core) $(bind gnb) $(img gnb.image) --set ue.enabled=false --set tests.enabled=false $MLF $DAPPF
+    status: tested
+    note: attach and ping on every UE, 2026-11-04
+
+  - name: rfsim-cu-du
+    group: Simulation
+    desc: CU and DU over F1 over the rfsimulator; its simulated UEs are added on TossiRAN, UE simulator (tossi-ran-rfsim-testbed)
+    facets: {radio: rfsim, arch: cudu, option: vanilla}
+    rel: rfsim
+    images: [tossi-ran-cu, tossi-ran-rfsim-du]
+    needs: [core, hostnet]
+    run: |
+      helm upgrade --install $REL "$H/charts/tossi-ran-rfsim-testbed" -f "$H/charts/tossi-ran-rfsim-testbed/values-cu-du.yaml" $(core) $(bind cu) $(img cu.image) $(img du.image) --set ue.enabled=false --set tests.enabled=false $MLF $DAPPF
+    status: tested
+    note: attach and ping on every UE, 2026-11-04; the NMS has no live KPIs for it yet (no NMS block for the DU)
+
+  # The FAPI split over the rfsimulator (tossi-ran-du fapi.enabled): CU, and the DU pod as TOSSI L2 (odu_high), coRAN
+  # Labs xFAPI and TOSSI L1 (odu_low, the rfsimulator server), with OAI UEs. L1V picks the L1's acceleration.
+  - &fapirf
+    name: rfsim-fapi
+    group: Simulation
+    desc: "FAPI split over the rfsimulator: CU, TOSSI L2 (odu_high) and TOSSI L1 (odu_low) over coRAN Labs xFAPI, simulated UEs"
+    facets: {radio: rfsim, arch: cudu, option: fapi, l1: tossi, l1_accel: vanilla}
+    rel: fapi
+    images: [tossi-ran-cu, tossi-ran-rfsim-du-fapi, tossi-ran-rfsim-l1-fapi, xfapi, ue]
+    knobs: [UES]
+    needs: [core, hostnet]
+    vars: {XFAPI_CONFIG: charts/tossi-ran-du/xfapi-ocudu-ocudu.yaml, L1V: ""}
+    run: |
+      helm upgrade --install $REL "$H/charts/tossi-ran-rfsim-testbed" -f "$H/charts/tossi-ran-rfsim-testbed/values-cu-du.yaml" $(core) $(bind cu) $(img cu.image) $(img du.image) --set du.fapi.enabled=true --set-file du.fapi.xfapi.config="$H/$XFAPI_CONFIG" $L1V $(ueimg ue.image) $(sub ue.subscriber) --set ue.replicaCount=$UES --set tests.enabled=false $MLF $DAPPF
+    status: untested
+    note: "from the agent 2026-11-19: odu_low, xFAPI and odu_high attach (pairs 0 and 1) and the DU starts; a one-off pod of the same three attached a UE and pinged the core 10/10 on 2026-11-18"
+  - {<<: *fapirf, name: rfsim-fapi-acc100, facets: {radio: rfsim, arch: cudu, option: fapi, l1: tossi, l1_accel: acc100},
+     desc: "FAPI split over the rfsimulator: TOSSI L1 with LDPC FEC on an Intel ACC100 card, over xFAPI to TOSSI L2, simulated UEs",
+     images: [tossi-ran-cu, tossi-ran-rfsim-du-fapi, tossi-ran-rfsim-l1-fapi-acc100, xfapi, ue], needs: [core, hostnet, acc100],
+     vars: {XFAPI_CONFIG: charts/tossi-ran-du/xfapi-ocudu-ocudu.yaml, L1V: "--set du.image.variant=acc100"}, note: image on Hub, not yet run with an ACC100 card}
+  - {<<: *fapirf, name: rfsim-fapi-gpu, facets: {radio: rfsim, arch: cudu, option: fapi, l1: tossi, l1_accel: gpu-acc},
+     desc: "FAPI split over the rfsimulator: TOSSI L1 with PRACH detection on the GPU, over xFAPI to TOSSI L2, simulated UEs",
+     images: [tossi-ran-cu, tossi-ran-rfsim-du-fapi, tossi-ran-rfsim-l1-fapi-gpu-prach, xfapi, ue], needs: [core, hostnet, gpu],
+     vars: {XFAPI_CONFIG: charts/tossi-ran-du/xfapi-ocudu-ocudu.yaml, L1V: "--set du.image.variant=gpu-prach --set du.runtimeClassName=nvidia --set-string du.fapi.l1.resources.limits.nvidia\\.com/gpu=1 --set-string du.fapi.l1.resources.requests.nvidia\\.com/gpu=1"}, note: image on Hub, not yet run on a GPU node}
+  - name: rfsim-fapi-oai
+    group: Simulation
+    desc: "FAPI split over the rfsimulator: TOSSI L2 (odu_high) over xFAPI to the OAI L1 (nFAPI PNF, --rfsim), simulated UEs"
+    facets: {radio: rfsim, arch: cudu, option: fapi, l1: oai}
+    rel: fapi
+    images: [tossi-ran-cu, tossi-ran-rfsim-du-fapi, ue]
+    missing: "no OAI L1 image yet: OAI nr-softmodem as an nFAPI PNF (TOSSI OAI-RAN) and xFAPI built in oai_ocudu mode against its nFAPI sources (sync_nfapi.sh); the L2 side is OCUDU-RAN configs/ocudu_xfapi_oai.yaml"
+    run: |
+      echo "not deployable yet: see the stack's note"; exit 1
+    status: untested
+    note: "no OAI L1 image yet: OAI nr-softmodem as an nFAPI PNF (TOSSI OAI-RAN) and xFAPI built in oai_ocudu mode against its nFAPI sources (sync_nfapi.sh); the L2 side is OCUDU-RAN configs/ocudu_xfapi_oai.yaml"
+
+  # Over a Sionna ray-traced channel: the sionna images with their live channel at LIVE_CHANNEL, the Sionna
+  # channel service (AI studio, Simulation, starts it); OCUDU-RAN configs/gnb_sionna_rfsim.yaml, du_sionna_rfsim_n78_40mhz.yaml
+  - name: rfsim-sionna-gnb
+    group: Simulation
+    desc: "gNB over a Sionna ray-traced channel (the rfsimulator with the sionna driver), simulated UEs; the channel from LIVE_CHANNEL"
+    facets: {radio: rfsim, arch: mono, option: sionna}
+    rel: sionna
+    images: [tossi-ran-rfsim-mono-sionna, ue]
+    knobs: [UES]
+    needs: [core, hostnet, ocudu]
+    cfgs: [gnb_sionna_rfsim.yaml]
+    prep: python3 "$H/tools/ntn-values.py" sionna "$OCUDU" "$OUT"
+    run: |
+      helm upgrade --install $REL "$H/charts/tossi-ran-rfsim-testbed" -f "$OUT/testbed.yaml" $(core) $(bind gnb) $(img gnb.image) $(ueimg ue.image) $(sub ue.subscriber) --set ue.replicaCount=$UES --set tests.enabled=false $MLF $DAPPF
+    status: untested
+    note: "needs the Sionna channel service at LIVE_CHANNEL (default 127.0.0.1:5566); not yet run from the charts"
+  - name: rfsim-sionna-cu-du
+    group: Simulation
+    desc: "CU and DU over a Sionna ray-traced channel (the DU's rfsimulator with the sionna driver), simulated UEs; the channel from LIVE_CHANNEL"
+    facets: {radio: rfsim, arch: cudu, option: sionna}
+    rel: sionna
+    images: [tossi-ran-cu, tossi-ran-rfsim-du-sionna, ue]
+    knobs: [UES]
+    needs: [core, hostnet]
+    vars: {SIONNA_DU_IMAGE: "docker.io/adityagairola23/tossi-ran-rfsim-du-sionna:ba333-rfsimfix"}
+    prep: sed "s#__LIVE_CHANNEL__#${LIVE_CHANNEL:-127.0.0.1:5566}#" "$H/charts/tossi-ran-rfsim-testbed/values-isac-live.yaml" > "$OUT/live.yaml"
+    run: |
+      helm upgrade --install $REL "$H/charts/tossi-ran-rfsim-testbed" -f "$H/charts/tossi-ran-rfsim-testbed/values-cu-du.yaml" -f "$OUT/live.yaml" $(core) $(bind cu) $(img cu.image) $(img du.image) ${SIONNA_DU_IMAGE:+--set du.image.repository=${SIONNA_DU_IMAGE%:*} --set du.image.tag=${SIONNA_DU_IMAGE##*:} --set du.image.pullPolicy=IfNotPresent} $(ueimg ue.image) $(sub ue.subscriber) --set ue.replicaCount=$UES --set ue.keepalive.enabled=${PING_TARGET:+true}${PING_TARGET:-false} ${PING_TARGET:+--set ue.keepalive.target=$PING_TARGET} --set tests.enabled=false $MLF $DAPPF
+    status: untested
+    note: "the DU of isac-live-sim and the ai-ran-* stacks over a live channel, with plain OAI UEs (pinging PING_TARGET when set); needs the Sionna channel service at LIVE_CHANNEL"
+
+  # Inter-gNB (Xn) handover: two rfsim gNBs on one carrier (PCI 1, 2) with XnAP, one UE as the rfsim server both dial
+  # (tools/rfsim-ho.sh); the NMS's UE simulator hands the UE over. The core needs NGAP Path Switch.
+  - name: rfsim-ho
+    group: Simulation
+    sims_from: ue-sim
+    desc: "Xn handover: two gNBs on one carrier (PCI 1 and 2) with XnAP, one simulated UE; hand it over on TossiRAN, UE simulator"
+    facets: {radio: rfsim, arch: mono, option: vanilla}
+    rel: ho-ue ho-gnb1 ho-gnb2
+    images: [tossi-ran-rfsim-mono, ue]
+    needs: [core, path-switch, ocudu, hostnet, bind2, on-node]
+    cfgs: [gnb1_rfsim_ho_tossicore.yaml, gnb2_rfsim_ho_tossicore.yaml]
+    run: |
+      bash "$H/tools/rfsim-ho.sh" "$OCUDU" "$OUT" ho
+    render: |
+      UE_IP=10.0.0.1 BIND1=$BIND BIND2=$BIND2 python3 "$H/tools/ntn-values.py" rfsim-ho "$OCUDU" "$OUT" >/dev/null
+      helm template ho-ue "$H/charts/oai-nrue-rfsim" --set fullnameOverride=ho-ue --set rfsim.serverAddr=server $(core) $(ueimg image) $(sub subscriber)
+      helm template ho-gnb1 "$H/charts/tossi-ran" -f "$OUT/gnb1.yaml" --set network.hostNetwork=true --set network.bindAddress=$BIND --set radio.rfsim.exposePort=false --set resources.requests.cpu=2 --set resources.limits.cpu=6 $(core) $(img image) $MLF $DAPPF
+      helm template ho-gnb2 "$H/charts/tossi-ran" -f "$OUT/gnb2.yaml" --set network.hostNetwork=true --set network.bindAddress=$BIND2 --set radio.rfsim.exposePort=false --set resources.requests.cpu=2 --set resources.limits.cpu=6 $(core) $(img image) $MLF $DAPPF
+    status: untested
+    note: the terrestrial run of OCUDU-RAN's gnb{1,2}_rfsim_ho_tossicore.yaml on Kubernetes, not yet run here
+
+  # Simulated UEs for any running rfsim gNB (its Service, RFSIM), their radio read from the gNB's cell: the NMS runs
+  # this from TossiRAN, UE simulator, not from Deploy. The NTN stacks keep their own UEs: the NTN UE config (satellite
+  # position, channel model) is part of their scenario.
+  - name: ue-sim
+    group: UE simulator
+    desc: Simulated OAI UEs attaching to a running rfsim gNB (oai-nrue-rfsim)
+    facets: {radio: rfsim, arch: mono, option: vanilla}
+    rel: ues
+    images: [ue]
+    vars: {UES: "1"}
+    needs: [core, rfsim]
+    # UES: any count 1-64 (OAI's limit per gNB); the UEs start in parallel, 3 s apart, so adding UEs never waits on a
+    # UE the core rejected. A StatefulSet keeps its start policy: one made before (OrderedReady) is installed again.
+    run: |
+      if [ "$(kubectl get sts $REL-oai-nrue-rfsim -o jsonpath='{.spec.podManagementPolicy}' 2>/dev/null)" = OrderedReady ]; then helm uninstall $REL --wait; fi
+      helm upgrade --install $REL "$H/charts/oai-nrue-rfsim" --set podManagementPolicy=Parallel --set attachStagger=3 --set rfsim.serverAddr=$RFSIM --set rfsim.serverPort=$RFSIM_PORT --set replicaCount=$UES ${UE_PRB:+--set radio.prb=$UE_PRB} ${UE_SSB:+--set radio.ssb=$UE_SSB} ${UE_FREQ:+--set radio.frequency=$UE_FREQ} ${UE_BAND:+--set radio.band=$UE_BAND} ${UE_NUMEROLOGY:+--set radio.numerology=$UE_NUMEROLOGY} $(core) $(ueimg image) $(sub subscriber)
+      renew $REL-oai-nrue-rfsim
+    status: tested
+    note: attaches to rfsim-gnb with OAI CN5G, 2026-11-12
+
+  - name: ntn-geo
+    group: Simulation
+    desc: "NTN GEO: transparent GEO satellite, gNB and OAI UE over the rfsimulator (configs/ntn)"
+    facets: {radio: rfsim, arch: mono, option: ntn}
+    rel: ntn
+    images: [tossi-ran-rfsim-mono, ue]
+    knobs: [NTN_UES]
+    needs: [core, hostnet, ocudu]
+    cfgs: [ntn/geo_rfsim_gnb.yml]
+    prep: python3 "$H/tools/ntn-values.py" geo "$OCUDU" "$OUT"
+    nms: {values: $OUT/testbed.yaml, src: gnb/config, dst: gnb/config}
+    run: |
+      helm upgrade --install $REL "$H/charts/tossi-ran-rfsim-testbed" -f "$OUT/testbed.yaml" $NMSF $(core) $(bind gnb) $(img gnb.image) $(ueimg ue.image) $(sub ue.subscriber) --set ue.replicaCount=$UES $MLF $DAPPF
+    status: tested
+    note: "pings only (180/180, 249-568 ms RTT, OAI CN5G, ba333 image, 2026-11-15); NTN is not for bulk traffic, iperf made the UE drop"
+
+  - name: ntn-leo
+    group: Simulation
+    desc: "NTN LEO: transparent LEO satellite pass, gNB and OAI UE over the rfsimulator, with the LEO tracker"
+    facets: {radio: rfsim, arch: mono, option: ntn}
+    rel: ntn ntn-tracker
+    viz: [leo-tracker]
+    images: [tossi-ran-rfsim-mono, ue, python:3.12-alpine]
+    knobs: [NTN_UES]
+    needs: [core, hostnet, ocudu, logdir]
+    cfgs: [ntn/leo_rfsim_gnb.yml]
+    prep: python3 "$H/tools/ntn-values.py" leo "$OCUDU" "$OUT"
+    nms: {values: $OUT/testbed.yaml, src: gnb/config, dst: gnb/config}
+    run: &leo |
+      helm upgrade --install $REL "$H/charts/tossi-ran-rfsim-testbed" -f "$OUT/testbed.yaml" $NMSF $(core) $(bind gnb) $(img gnb.image) $(ueimg ue.image) $(sub ue.subscriber) --set ue.replicaCount=$UES --set gnb.persistence.enabled=true --set gnb.persistence.hostPath.path=$LOGS/$REL $MLF $DAPPF
+      helm upgrade --install $REL-tracker "$H/charts/leo-tracker" --set-file script="$OCUDU/scripts/leo_tracker.py" --set "gnbLogDir=$LOGS" --set "gnbLogs={$REL/current/gnb.log}" --set uePod=$REL-ue-0
+    status: tested
+    note: "pings only (300/300, 97-177 ms RTT, no radio link failure, 2026-11-15); the tracker shows the pass on the node's :8500"
+
+  - name: ntn-ho-intra
+    group: Simulation
+    desc: "NTN LEO handover, intra-gNB: one gNB switches the UE to the next satellite mid-pass (T+252 s), with the LEO tracker"
+    facets: {radio: rfsim, arch: mono, option: ntn}
+    rel: ntn ntn-tracker
+    viz: [leo-tracker]
+    images: [tossi-ran-rfsim-mono, ue, python:3.12-alpine]
+    knobs: [NTN_UES]
+    needs: [core, hostnet, ocudu, logdir]
+    cfgs: [ntn/leo_rfsim_gnb.yml, ntn/leo_satswitch.yml]
+    prep: python3 "$H/tools/ntn-values.py" satswitch "$OCUDU" "$OUT"
+    nms: {values: $OUT/testbed.yaml, src: gnb/config, dst: gnb/config}
+    run: *leo
+    status: tested
+    note: "pings only (420/420 across the switch, one 1.24 s ping during it, 2026-11-15); tracker shows SAT0 -> SAT1"
+
+  - name: ntn-ho-inter
+    group: Simulation
+    desc: "NTN LEO handover, inter-gNB: two gNBs, one per satellite; satellite 2 up at T+120 s, the UE handed over at T+310 s, with the LEO tracker on both"
+    facets: {radio: rfsim, arch: mono, option: ntn}
+    rel: ntn-ue ntn-sat1 ntn-sat2 ntn-tracker
+    viz: [leo-tracker]
+    images: [tossi-ran-rfsim-mono, ue, python:3.12-alpine]
+    knobs: []
+    needs: [core, path-switch, ocudu, logdir, hostnet, bind2, on-node]
+    cfgs: [ntn/leo_rfsim_gnb.yml, ntn/leo_ho_sat1.yml, ntn/leo_ho_sat2.yml]
+    # the whole run, as OCUDU-RAN scripts/run_leo_ho_rfsim.sh: the job ends once the UE is on satellite 2 (~T+310 s)
+    run: |
+      bash "$H/tools/ntn-ho.sh" "$OCUDU" "$OUT" ntn
+    render: |
+      UE_IP=10.0.0.1 BIND1=$BIND BIND2=$BIND2 python3 "$H/tools/ntn-values.py" ho "$OCUDU" "$OUT" >/dev/null
+      helm template ntn-ue "$H/charts/oai-nrue-rfsim" -f "$OUT/ue.yaml" --set rfsim.serverAddr=server $(core) $(ueimg image) $(sub subscriber)
+      helm template ntn-sat1 "$H/charts/tossi-ran" -f "$OUT/sat1.yaml" --set network.hostNetwork=true --set network.bindAddress=$BIND --set radio.rfsim.exposePort=false --set resources.requests.cpu=2 --set resources.limits.cpu=6 $(core) $(img image) $MLF $DAPPF
+      helm template ntn-sat2 "$H/charts/tossi-ran" -f "$OUT/sat2.yaml" --set network.hostNetwork=true --set network.bindAddress=$BIND2 --set radio.rfsim.exposePort=false --set resources.requests.cpu=2 --set resources.limits.cpu=6 $(core) $(img image) $MLF $DAPPF
+    status: tested
+    note: "the RRC handover completes (HandoverRequest to rrcReconfigurationComplete 220 ms, 2026-11-15), but OAI CN5G rejects the NGAP Path Switch: the UE loses its session after it. Needs TossiCore or Open5GS"
+
+  - name: ntn-pos
+    group: Simulation
+    desc: "NTN UE positioning: LEO pass with NRPPa/PRS to the core's LMF (configs/ntn)"
+    facets: {radio: rfsim, arch: mono, option: ntn}
+    rel: ntn ntn-tracker
+    viz: [leo-tracker]
+    images: [tossi-ran-rfsim-mono, ue, python:3.12-alpine]
+    knobs: [NTN_UES]
+    needs: [core, hostnet, ocudu, logdir]
+    cfgs: [ntn/leo_rfsim_gnb.yml, ntn/leo_nrppa.yml]
+    prep: python3 "$H/tools/ntn-values.py" nrppa "$OCUDU" "$OUT"
+    nms: {values: $OUT/testbed.yaml, src: gnb/config, dst: gnb/config}
+    # the LMF's OAM satellite information (TS 38.305 5.4) must carry this run's epoch, as scripts/run_leo_rfsim.sh
+    # writes it: an OAI LMF on this host (oai-lmf, LMF_NTN_SATELLITES) re-reads the file when it changes. In run, not
+    # prep: a check renders prep, and would re-stamp it under a live pass. One line: each run line is its own shell.
+    run: |
+      oam=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/openair-lmf/etc/ntn"}}{{.Source}}{{end}}{{end}}' oai-lmf 2>/dev/null); if [ -n "$oam" ]; then python3 -c 'import sys,yaml;open(sys.argv[2],"w").write(yaml.safe_load(open(sys.argv[1]))["gnb"]["config"]["gnb-config.yml"])' "$OUT/testbed.yaml" "$OUT/gnb.yml" && python3 "$OCUDU/scripts/lmf_ntn_oam.py" "$OUT/gnb.yml" "$oam/ntn_satellites.json"; else echo "no oai-lmf on this host: its satellite information is not updated"; fi
+      helm upgrade --install $REL "$H/charts/tossi-ran-rfsim-testbed" -f "$OUT/testbed.yaml" $NMSF $(core) $(bind gnb) $(img gnb.image) $(ueimg ue.image) $(sub ue.subscriber) --set ue.replicaCount=$UES --set gnb.persistence.enabled=true --set gnb.persistence.hostPath.path=$LOGS/$REL $MLF $DAPPF
+      helm upgrade --install $REL-tracker "$H/charts/leo-tracker" --set-file script="$OCUDU/scripts/leo_tracker.py" --set "gnbLogDir=$LOGS" --set "gnbLogs={$REL/current/gnb.log}" --set uePod=$REL-ue-0
+    status: tested
+    note: "OAI CN5G's LMF: NTN Multi-RTT fix converges over the pass to 100 m off (1-sigma 67 x 2 m, 154 rounds over 290 s), pings 300/300, 2026-11-15. The LMF auto-locates LMF_AUTO_SUPI (here imsi-001010000000002): set UE_IMSI_BASE=1"
+
+  # NTN dual-satellite positioning: two gNBs, one per satellite, both serving the UE at once (configs/ntn/leo_dualsat_sat*.yml,
+  # scripts/run_leo_dualsat_rfsim.sh), with tools/ntn-ho.sh in KIND=dualsat: satellite 2 up at T+90 s, no handover
+  - name: ntn-pos-dual
+    group: Simulation
+    desc: "NTN dual-satellite positioning: two gNBs, one per satellite, serving one UE at once for the core's LMF, with the LEO tracker on both"
+    facets: {radio: rfsim, arch: mono, option: ntn}
+    rel: ntn-ue ntn-sat1 ntn-sat2 ntn-tracker
+    viz: [leo-tracker]
+    images: [tossi-ran-rfsim-mono, ue, python:3.12-alpine]
+    knobs: []
+    needs: [core, ocudu, logdir, hostnet, bind2, on-node]
+    cfgs: [ntn/leo_rfsim_gnb.yml, ntn/leo_dualsat_sat1.yml, ntn/leo_dualsat_sat2.yml]
+    run: |
+      KIND=dualsat bash "$H/tools/ntn-ho.sh" "$OCUDU" "$OUT" ntn
+    render: |
+      UE_IP=10.0.0.1 BIND1=$BIND BIND2=$BIND2 python3 "$H/tools/ntn-values.py" dualsat "$OCUDU" "$OUT" >/dev/null
+      helm template ntn-ue "$H/charts/oai-nrue-rfsim" -f "$OUT/ue.yaml" --set rfsim.serverAddr=server $(core) $(ueimg image) $(sub subscriber)
+      helm template ntn-sat1 "$H/charts/tossi-ran" -f "$OUT/sat1.yaml" --set network.hostNetwork=true --set network.bindAddress=$BIND --set radio.rfsim.exposePort=false --set resources.requests.cpu=2 --set resources.limits.cpu=6 $(core) $(img image) $MLF $DAPPF
+      helm template ntn-sat2 "$H/charts/tossi-ran" -f "$OUT/sat2.yaml" --set network.hostNetwork=true --set network.bindAddress=$BIND2 --set radio.rfsim.exposePort=false --set resources.requests.cpu=2 --set resources.limits.cpu=6 $(core) $(img image) $MLF $DAPPF
+    status: untested
+    note: "the core's LMF must take two gNBs (OAI CN5G: lmf num_gnb 2 in its config.yaml, as run_leo_dualsat_rfsim.sh sets it): a core change the agent does not make"
+
+  # NTN over F1: the LEO pass with the DU on the satellite link (tools/ntn-values.py leo-cu-du: the DU takes the gNB's
+  # radio, cell and SRBs, the CU its timers for the long round trip)
+  - name: ntn-leo-cu-du
+    group: Simulation
+    desc: "NTN LEO over F1: CU and DU on a transparent LEO satellite pass, OAI UE over the rfsimulator (configs/ntn)"
+    facets: {radio: rfsim, arch: cudu, option: ntn}
+    rel: ntn-cudu
+    images: [tossi-ran-cu, tossi-ran-rfsim-du, ue]
+    knobs: [NTN_UES]
+    needs: [core, hostnet, ocudu]
+    cfgs: [ntn/leo_rfsim_gnb.yml]
+    prep: python3 "$H/tools/ntn-values.py" leo-cu-du "$OCUDU" "$OUT"
+    run: |
+      helm upgrade --install $REL "$H/charts/tossi-ran-rfsim-testbed" -f "$H/charts/tossi-ran-rfsim-testbed/values-cu-du.yaml" -f "$OUT/testbed.yaml" $(core) $(bind cu) $(img cu.image) $(img du.image) $(ueimg ue.image) $(sub ue.subscriber) --set ue.replicaCount=$UES --set tests.enabled=false $MLF $DAPPF
+    status: untested
+    note: not yet run from the charts
+
+  # Real radios, split 8 (USRP). The values files come from upstream's examples and were not run on hardware.
+  - &split8
+    name: split8-b210-gnb
+    group: Radio & RAN
+    desc: gNB on a USRP B210 over USB 3 (split 8)
+    facets: {radio: sdr, arch: mono, option: vanilla}
+    rel: gnb
+    images: [tossi-ran-sdr-mono]
+    needs: [core, usb]
+    vars: {V: charts/tossi-ran/values-split8-b210.yaml}
+    nms: {values: $H/$V, src: config, dst: config}
+    run: &gnb |
+      helm upgrade --install $REL "$H/charts/tossi-ran" -f "$H/$V" $NMSF $(core) $(img image) $(pin) $(bind) $MLF $DAPPF
+    status: untested
+    note: values from upstream's examples, not yet run on hardware
+  - {<<: *split8, name: split8-x310-gnb, desc: gNB on a USRP X310 over 10 GbE (split 8), needs: [core, hostnet, usrp],
+     vars: {V: charts/tossi-ran/values-split8-x310.yaml}}
+  - {<<: *split8, name: split8-n310-gnb, desc: gNB on a USRP N310 over 10 GbE (split 8), needs: [core, hostnet, usrp],
+     vars: {V: charts/tossi-ran/values-split8-n310.yaml}}
+  - &split8cudu
+    name: split8-b210-cu-du
+    group: Radio & RAN
+    desc: CU and DU on a USRP B210 over USB 3 (split 8)
+    facets: {radio: sdr, arch: cudu, option: vanilla}
+    rel: cu du
+    images: [tossi-ran-cu, tossi-ran-sdr-du]
+    needs: [core, usb]
+    vars: {V: charts/tossi-ran-du/values-split8-b210.yaml}
+    run: &cudu |
+      helm upgrade --install cu "$H/charts/tossi-ran-cu" $(core) $(img image)
+      helm upgrade --install du "$H/charts/tossi-ran-du" -f "$H/$V" $(core) $(img image) --set f1.cuAddr=cu-tossi-ran-cu-f1c $MLF $DAPPF
+    status: untested
+    note: values from upstream's examples, not yet run on hardware
+  - {<<: *split8cudu, name: split8-x310-cu-du, desc: CU and DU on a USRP X310 over 10 GbE (split 8), needs: [core, usrp],
+     vars: {V: charts/tossi-ran-du/values-split8-x310.yaml}}
+  - {<<: *split8cudu, name: split8-n310-cu-du, desc: CU and DU on a USRP N310 over 10 GbE (split 8), needs: [core, usrp],
+     vars: {V: charts/tossi-ran-du/values-split8-n310.yaml}}
+  - &fapi8
+    name: split8-b210-fapi
+    group: Radio & RAN
+    desc: "FAPI split on a USRP B210 (split 8): CU, TOSSI L2 (odu_high) and TOSSI L1 (odu_low, the radio) over coRAN Labs xFAPI"
+    facets: {radio: sdr, arch: cudu, option: fapi, l1: tossi, l1_accel: vanilla}
+    rel: cu du
+    images: [tossi-ran-cu, tossi-ran-sdr-du-fapi, tossi-ran-sdr-l1-fapi, xfapi]
+    needs: [core, usb]
+    vars: {V: charts/tossi-ran-du/values-split8-b210.yaml, XFAPI_CONFIG: charts/tossi-ran-du/xfapi-ocudu-ocudu.yaml, L1V: ""}
+    run: |
+      helm upgrade --install cu "$H/charts/tossi-ran-cu" $(core) $(img image) --wait --timeout 5m
+      helm upgrade --install du "$H/charts/tossi-ran-du" -f "$H/$V" --set fapi.enabled=true --set-file fapi.xfapi.config="$H/$XFAPI_CONFIG" $L1V $(core) $(img image) --set f1.cuAddr=cu-tossi-ran-cu-f1c $MLF $DAPPF
+    status: untested
+    note: "values from upstream's B210 example"
+  - {<<: *fapi8, name: split8-b210-fapi-acc100, facets: {radio: sdr, arch: cudu, option: fapi, l1: tossi, l1_accel: acc100},
+     desc: "FAPI split on a USRP B210 (split 8): TOSSI L1 with LDPC FEC on an Intel ACC100 card, over xFAPI to TOSSI L2",
+     images: [tossi-ran-cu, tossi-ran-sdr-du-fapi, tossi-ran-sdr-l1-fapi-acc100, xfapi], needs: [core, usb, acc100],
+     vars: {V: charts/tossi-ran-du/values-split8-b210.yaml, XFAPI_CONFIG: charts/tossi-ran-du/xfapi-ocudu-ocudu.yaml, L1V: "--set image.variant=acc100"}}
+  - {<<: *fapi8, name: split8-b210-fapi-gpu, facets: {radio: sdr, arch: cudu, option: fapi, l1: tossi, l1_accel: gpu-acc},
+     desc: "FAPI split on a USRP B210 (split 8): TOSSI L1 with PRACH detection on the GPU, over xFAPI to TOSSI L2",
+     images: [tossi-ran-cu, tossi-ran-sdr-du-fapi, tossi-ran-sdr-l1-fapi-gpu-prach, xfapi], needs: [core, usb, gpu],
+     vars: {V: charts/tossi-ran-du/values-split8-b210.yaml, XFAPI_CONFIG: charts/tossi-ran-du/xfapi-ocudu-ocudu.yaml,
+            L1V: "--set image.variant=gpu-prach --set runtimeClassName=nvidia --set-string fapi.l1.resources.limits.nvidia\\.com/gpu=1 --set-string fapi.l1.resources.requests.nvidia\\.com/gpu=1"}}
+  - name: split8-fapi-oai
+    group: Radio & RAN
+    desc: "FAPI split on a USRP (split 8): TOSSI L2 (odu_high) over xFAPI to the OAI L1 (nFAPI PNF)"
+    facets: {radio: sdr, arch: cudu, option: fapi, l1: oai}
+    rel: cu du
+    images: [tossi-ran-cu, tossi-ran-sdr-du-fapi]
+    missing: "no OAI L1 image yet: OAI nr-softmodem as an nFAPI PNF (TOSSI OAI-RAN) and xFAPI built in oai_ocudu mode against its nFAPI sources (sync_nfapi.sh); the L2 side is OCUDU-RAN configs/ocudu_xfapi_oai.yaml"
+    run: |
+      echo "not deployable yet: see the stack's note"; exit 1
+    status: untested
+    note: "no OAI L1 image yet: OAI nr-softmodem as an nFAPI PNF (TOSSI OAI-RAN) and xFAPI built in oai_ocudu mode against its nFAPI sources (sync_nfapi.sh); the L2 side is OCUDU-RAN configs/ocudu_xfapi_oai.yaml"
+
+  # Split 7.2x with an O-RU. SITE_VALUES is the site's file: its DPDK VF, the RU's and DU's MACs, VLANs, PTP. Its
+  # fronthaul and ptp blocks say how the node's VFs and PTP must be: a check reports what is missing, a deploy sets it
+  # up first (fronthaul: nodeprep in tossi-ran-host; ptp: charts/tossi-ptp) and waits for PTP to lock (examples/fronthaul.md)
+  # (examples/liteon is one, run with a LiteOn O-RU, n78 100 MHz 4T4R, on 2026-11-04).
+  - name: split72-gnb
+    group: Radio & RAN
+    desc: gNB with your O-RU, split 7.2x over DPDK (the site values file names the VF, MACs, VLANs); PTP from the node
+    facets: {radio: commercial, arch: mono, option: vanilla}
+    rel: gnb
+    images: [tossi-ran-commercial-mono]
+    needs: [core, hostnet, ptp, site, fronthaul]
+    site: {SITE_VALUES: examples/liteon/gnb.yaml}
+    run: |
+      helm upgrade --install $REL "$H/charts/tossi-ran" -f "$H/$SITE_VALUES" $(core) $(img image) $(pin) $(bind) $MLF $DAPPF
+    status: tested
+    note: with examples/liteon (LiteOn O-RU) a real UE attached and stayed 300 s, no late fronthaul packets, 2026-11-04
+  # The accelerated split 7.2x gNBs: the same site values with an accelerator image. The site's config
+  # must turn the accelerator on (ACC100: hal bbdev_hwacc; GPU: ru_ofh cells *_rx_to_gpu), or it stays unused.
+  - name: split72-gnb-acc100
+    group: Radio & RAN
+    desc: gNB with your O-RU, split 7.2x over DPDK, LDPC FEC offloaded to an Intel ACC100 card; PTP from the node
+    facets: {radio: commercial, arch: mono, option: acc100}
+    rel: gnb
+    images: [tossi-ran-commercial-mono-acc100]
+    needs: [core, hostnet, ptp, site, fronthaul, acc100]
+    site: {SITE_VALUES: examples/liteon/gnb.yaml}
+    run: |
+      helm upgrade --install $REL "$H/charts/tossi-ran" -f "$H/$SITE_VALUES" --set image.variant=acc100 $(core) $(img image) $(pin) $(bind) $MLF $DAPPF
+    status: untested
+    note: image on Hub, not yet run with an ACC100 card
+  - name: split72-gnb-gpu
+    group: Radio & RAN
+    desc: gNB with your O-RU, split 7.2x over DPDK, uplink fronthaul through GPU memory (GPU inline, CUDA); PTP from the node
+    facets: {radio: commercial, arch: mono, option: gpu-acc}
+    rel: gnb
+    images: [tossi-ran-commercial-mono-gpu-inline]
+    needs: [core, hostnet, ptp, site, fronthaul, gpu]
+    site: {SITE_VALUES: examples/liteon/gnb.yaml}
+    run: |
+      helm upgrade --install $REL "$H/charts/tossi-ran" -f "$H/$SITE_VALUES" --set image.variant=gpu-inline --set runtimeClassName=nvidia --set-string 'resources.limits.nvidia\.com/gpu=1' --set-string 'resources.requests.nvidia\.com/gpu=1' $(core) $(img image) $(pin) $(bind) $MLF $DAPPF
+    status: untested
+    note: image on Hub, not yet run on a GPU node; the reference config is OCUDU-RAN configs/gpu_inline_acc_gnb.yml
+  - name: split72-cu-du
+    group: Radio & RAN
+    desc: CU and DU over F1 with your O-RU, split 7.2x over DPDK (the site values file names the VF, MACs, VLANs); PTP from the node
+    facets: {radio: commercial, arch: cudu, option: vanilla}
+    rel: cu du
+    images: [tossi-ran-cu, tossi-ran-commercial-du]
+    needs: [core, hostnet, ptp, site, fronthaul]
+    site: {SITE_VALUES: examples/liteon/du.yaml, CU_VALUES: examples/liteon/cu.yaml}
+    run: |
+      helm upgrade --install cu "$H/charts/tossi-ran-cu" -f "$H/$CU_VALUES" $(bind) $(core) $(img image) $(pin)
+      helm upgrade --install du "$H/charts/tossi-ran-du" -f "$H/$SITE_VALUES" $(core) $(img image) $(pin) $MLF $DAPPF
+    status: tested
+    note: with examples/liteon a real UE attached, 2026-11-04
+  # CU and DU with an accelerated DU image: the site's DU config must turn the accelerator on, as the
+  # monolithic ones
+  - name: split72-cu-du-acc100
+    group: Radio & RAN
+    desc: CU and DU over F1 with your O-RU, split 7.2x over DPDK, the DU's LDPC FEC offloaded to an Intel ACC100 card; PTP from the node
+    facets: {radio: commercial, arch: cudu, option: acc100}
+    rel: cu du
+    images: [tossi-ran-cu, tossi-ran-commercial-du-acc100]
+    needs: [core, hostnet, ptp, site, fronthaul, acc100]
+    site: {SITE_VALUES: examples/liteon/du.yaml, CU_VALUES: examples/liteon/cu.yaml}
+    run: |
+      helm upgrade --install cu "$H/charts/tossi-ran-cu" -f "$H/$CU_VALUES" $(bind) $(core) $(img image) $(pin)
+      helm upgrade --install du "$H/charts/tossi-ran-du" -f "$H/$SITE_VALUES" --set image.variant=acc100 $(core) $(img image) $(pin) $MLF $DAPPF
+    status: untested
+    note: image on Hub, not yet run with an ACC100 card
+  - name: split72-cu-du-gpu
+    group: Radio & RAN
+    desc: CU and DU over F1 with your O-RU, split 7.2x over DPDK, the DU's uplink fronthaul through GPU memory (GPU inline, CUDA); PTP from the node
+    facets: {radio: commercial, arch: cudu, option: gpu-acc}
+    rel: cu du
+    images: [tossi-ran-cu, tossi-ran-commercial-du-gpu-inline]
+    needs: [core, hostnet, ptp, site, fronthaul, gpu]
+    site: {SITE_VALUES: examples/liteon/du.yaml, CU_VALUES: examples/liteon/cu.yaml}
+    run: |
+      helm upgrade --install cu "$H/charts/tossi-ran-cu" -f "$H/$CU_VALUES" $(bind) $(core) $(img image) $(pin)
+      helm upgrade --install du "$H/charts/tossi-ran-du" -f "$H/$SITE_VALUES" --set image.variant=gpu-inline --set runtimeClassName=nvidia --set-string 'resources.limits.nvidia\.com/gpu=1' --set-string 'resources.requests.nvidia\.com/gpu=1' $(core) $(img image) $(pin) $MLF $DAPPF
+    status: untested
+    note: image on Hub, not yet run on a GPU node
+
+  # The FAPI split (tossi-ran-du fapi.enabled, OCUDU docs/FAPI_SPLIT.md): the DU pod runs TOSSI L2 (odu_high), coRAN
+  # Labs xFAPI and TOSSI L1 (odu_low, which owns the radio). L1V picks the L1's acceleration (its image variant, and a
+  # GPU for the GPU one). The reference configs are OCUDU-RAN configs/odu_low_xfapi.yaml and odu_high_xfapi.yaml.
+  # Start order: the CU (helm --wait: up before the DU), then in the DU pod odu_low, xFAPI, odu_high, each once the
+  # one before says it is ready (charts/tossi-ran-du resources/fapi-run.sh).
+  - &fapi72
+    name: split72-fapi
+    group: Radio & RAN
+    desc: "FAPI split with your O-RU, split 7.2x: CU, TOSSI L2 (odu_high) and TOSSI L1 (odu_low, the fronthaul) over coRAN Labs xFAPI; PTP from the node"
+    facets: {radio: commercial, arch: cudu, option: fapi, l1: tossi, l1_accel: vanilla}
+    rel: cu du
+    images: [tossi-ran-cu, tossi-ran-commercial-du-fapi, tossi-ran-commercial-l1-fapi, xfapi]
+    needs: [core, hostnet, ptp, site, fronthaul]
+    # the site's DU values (both halves), CU values, the split's own (FAPI_VALUES: the L1's CPUs and extra odu_low keys) and xFAPI's config
+    site: {SITE_VALUES: examples/liteon/du.yaml, CU_VALUES: examples/liteon/cu.yaml, FAPI_VALUES: examples/liteon/fapi.yaml, XFAPI_CONFIG: examples/liteon/xfapi.yaml}
+    vars: {L1V: ""}
+    run: |
+      helm upgrade --install cu "$H/charts/tossi-ran-cu" -f "$H/$CU_VALUES" $(bind) $(core) $(img image) $(pin) --wait --timeout 5m
+      helm upgrade --install du "$H/charts/tossi-ran-du" -f "$H/$SITE_VALUES" -f "$H/$FAPI_VALUES" --set-file fapi.xfapi.config="$H/$XFAPI_CONFIG" $L1V $(core) $(img image) $(pin) $MLF $DAPPF
+    status: untested
+  - {<<: *fapi72, name: split72-fapi-acc100, facets: {radio: commercial, arch: cudu, option: fapi, l1: tossi, l1_accel: acc100},
+     desc: "FAPI split with your O-RU, split 7.2x: TOSSI L1 with LDPC FEC on an Intel ACC100 card, over xFAPI to TOSSI L2; PTP from the node",
+     images: [tossi-ran-cu, tossi-ran-commercial-du-fapi, tossi-ran-commercial-l1-fapi-acc100, xfapi],
+     needs: [core, hostnet, ptp, site, fronthaul, acc100], vars: {L1V: "--set image.variant=acc100"}}
+  - {<<: *fapi72, name: split72-fapi-gpu, facets: {radio: commercial, arch: cudu, option: fapi, l1: tossi, l1_accel: gpu-acc},
+     desc: "FAPI split with your O-RU, split 7.2x: TOSSI L1 with its uplink fronthaul through GPU memory, over xFAPI to TOSSI L2; PTP from the node",
+     images: [tossi-ran-cu, tossi-ran-commercial-du-fapi, tossi-ran-commercial-l1-fapi-gpu-inline, xfapi],
+     needs: [core, hostnet, ptp, site, fronthaul, gpu],
+     vars: {L1V: "--set image.variant=gpu-inline --set runtimeClassName=nvidia --set-string fapi.l1.resources.limits.nvidia\\.com/gpu=1 --set-string fapi.l1.resources.requests.nvidia\\.com/gpu=1"}}
+  - name: split72-fapi-oai
+    group: Radio & RAN
+    desc: "FAPI split with your O-RU: TOSSI L2 (odu_high) over xFAPI to the OAI L1 (nFAPI PNF)"
+    facets: {radio: commercial, arch: cudu, option: fapi, l1: oai}
+    rel: cu du
+    images: [tossi-ran-cu, tossi-ran-commercial-du-fapi]
+    missing: "no OAI L1 image yet: OAI nr-softmodem as an nFAPI PNF (TOSSI OAI-RAN) and xFAPI built in oai_ocudu mode against its nFAPI sources (sync_nfapi.sh); the L2 side is OCUDU-RAN configs/ocudu_xfapi_oai.yaml"
+    run: |
+      echo "not deployable yet: see the stack's note"; exit 1
+    status: untested
+    note: "no OAI L1 image yet: OAI nr-softmodem as an nFAPI PNF (TOSSI OAI-RAN) and xFAPI built in oai_ocudu mode against its nFAPI sources (sync_nfapi.sh); the L2 side is OCUDU-RAN configs/ocudu_xfapi_oai.yaml"
+  - name: split72-fapi-aerial
+    group: Radio & RAN
+    desc: "FAPI split with your O-RU: TOSSI L2 (odu_high) over xFAPI to the NVIDIA Aerial L1 on the GPU"
+    facets: {radio: commercial, arch: cudu, option: fapi, l1: aerial, l1_accel: vanilla}
+    rel: cu du
+    images: [tossi-ran-cu, tossi-ran-commercial-du-fapi]
+    missing: "no Aerial L1 image: NVIDIA Aerial cuBB comes from NVIDIA NGC under NVIDIA's licence (a GPU and a ConnectX NIC on the node) and xFAPI's aerial_ocudu mode needs nvIPC packed from that container; the L2 side is OCUDU-RAN configs/aerial_l1_xfapi_ocudu_l2.yaml"
+    run: |
+      echo "not deployable yet: see the stack's note"; exit 1
+    status: untested
+    note: "no Aerial L1 image: NVIDIA Aerial cuBB comes from NVIDIA NGC under NVIDIA's licence (a GPU and a ConnectX NIC on the node) and xFAPI's aerial_ocudu mode needs nvIPC packed from that container; the L2 side is OCUDU-RAN configs/aerial_l1_xfapi_ocudu_l2.yaml"
+  - name: split72-socket-gnb
+    group: Radio & RAN
+    desc: gNB with an O-RU on a kernel interface, split 7.2x (upstream example values); PTP from the node
+    facets: {radio: commercial, arch: mono, option: vanilla}
+    rel: gnb
+    images: [tossi-ran-commercial-mono]
+    needs: [core, hostnet, ptp]
+    vars: {V: charts/tossi-ran/values-split7_2-socket.yaml}
+    nms: {values: $H/$V, src: config, dst: config}
+    run: *gnb
+    status: untested
+    note: upstream example values, not run on a real O-RU
+  - name: split72-dpdk-gnb
+    group: Radio & RAN
+    desc: gNB with an O-RU over SR-IOV + DPDK, split 7.2x (upstream RAN550 example values); PTP from the node
+    facets: {radio: commercial, arch: mono, option: vanilla}
+    rel: gnb
+    images: [tossi-ran-commercial-mono]
+    needs: [core, hostnet, ptp, fronthaul]
+    vars: {V: charts/tossi-ran/values-split7_2-dpdk.yaml}
+    nms: {values: $H/$V, src: config, dst: config}
+    run: *gnb
+    status: untested
+    note: upstream example values, not run on a real O-RU
+
+  # ISAC (coRAN Labs, https://coranlabs.com/isac): the gNB transmits standard CSI-RS / TRS; the ISAC node, a UE on a
+  # USRP co-located on the mast, attaches to it and turns the channel estimates into range-Doppler sensing. The NMS
+  # shows this group on its own ISAC tab.
+  - name: isac-liteon
+    group: ISAC
+    desc: "LiteON gNB (split 7.2x) + ISAC node on a USRP X410, live range-Doppler"
+    facets: {radio: commercial, arch: mono, option: vanilla}
+    rel: gnb isac
+    images: [tossi-ran-commercial-mono, isac]
+    needs: [core, hostnet, ptp, site, fronthaul, usrp]
+    # one software UE with its own SIM settings ($(sub ...)): TossiCore's Connect adds its SIM
+    sim_ues: 1
+    site: {SITE_VALUES: examples/liteon/gnb.yaml}
+    vars: {USRP_ARGS: "type=x4xx,addr=192.168.20.2,clock_source=external,time_source=external",
+           ISAC_IMAGE: "docker.io/adityagairola23/isac-node:7e46491146"}
+    # in prep, not run: the check renders the charts with it before anything is installed
+    prep: |
+      printf 'usrp:\n  args: "%s"\nkeepalive:\n  target: "%s"\n' "$USRP_ARGS" "${PING_TARGET:-8.8.8.8}" > "$OUT/isac.yaml"
+    run: |
+      helm upgrade --install gnb "$H/charts/tossi-ran" -f "$H/$SITE_VALUES" $(core) $(img image) $(pin) $(bind) $MLF $DAPPF
+      helm upgrade --install isac "$H/charts/isac-node" -f "$OUT/isac.yaml" $(core) $(sub subscriber) $(pin) --set image.repository=${ISAC_IMAGE%:*} --set image.tag=${ISAC_IMAGE##*:} --set-file viz.config="$OUT/viz.json"
+    status: untested
+    note: "the same setup ran bare metal (OAI-ISAC-CSI-RS + ocudu-sensing, TECHNICAL.md): CSI-RS/TRS every 20 ms, 1.5 m range resolution, motion/presence by Doppler; range does not track yet (corr +0.055)"
+
+  # ISAC live simulation (the NMS's ISAC > Simulation): rfsim-cu-du's split gNB with the DU's channel ray traced by Sionna
+  # (the sionna DU image) and one ISAC UE (isac-node) sensing the CSI-RS it receives. The ISAC simulation service
+  # (nms185/isac-sim) traces the channel on its GPU, publishes it (LIVE_CHANNEL) and receives the UE's CSI (ISAC_RX):
+  # it sets both and deploys this stack. The image's DU takes at most 64 taps an update (the service clamps).
+  - name: isac-live-sim
+    group: ISAC
+    desc: "Live ISAC simulation: CU + DU with a Sionna ray-traced channel, one ISAC UE sensing its CSI-RS (ISAC > Simulation)"
+    facets: {radio: rfsim, arch: cudu, option: sionna}
+    rel: isac-live
+    images: [tossi-ran-cu, tossi-ran-rfsim-du-sionna, isac]
+    # isac-service: the ISAC simulation service (Sionna on this server's GPU) deployed and wired by the agent first
+    needs: [core, hostnet, isac-service]
+    # one software UE with its own SIM settings ($(sub ...)): TossiCore's Connect adds its SIM
+    sim_ues: 1
+    # SIONNA_DU_IMAGE: the published sionna DU (ba333) requires ZMQ ports even over the rfsimulator transport ("ZMQ
+    # transmission channel arguments out of bounds"); this one has the fix (OCUDU 2eb6e5015f on ba333).
+    # Empty: the chart's own (registry/tossi-ran-rfsim-du-sionna:latest).
+    vars: {ISAC_IMAGE: "docker.io/adityagairola23/isac-node:7e46491146",
+           SIONNA_DU_IMAGE: "docker.io/adityagairola23/tossi-ran-rfsim-du-sionna:ba333-rfsimfix"}
+    # placeholders until the service sets its addresses: a check from the Deploy page still renders; a deploy refuses
+    prep: sed "s#__LIVE_CHANNEL__#${LIVE_CHANNEL:-127.0.0.1:5566}#" "$H/charts/tossi-ran-rfsim-testbed/values-isac-live.yaml" > "$OUT/isac-live.yaml"
+    run: |
+      [ -n "$LIVE_CHANNEL" ] && [ -n "$ISAC_RX" ] || { echo "isac-live-sim is started by the ISAC simulation service, not from here: start the service on the GPU server, then NMS > ISAC > Simulation > start a run (it sets LIVE_CHANNEL and ISAC_RX and deploys this stack)"; exit 1; }
+      [ -n "$PING_TARGET" ] || { PING_TARGET=8.8.8.8; echo "no data-network address from the core (PING_TARGET): the ISAC UE keeps its session up pinging $PING_TARGET, as isac-liteon does (set PING_TARGET for a data network without internet)"; }
+      helm upgrade --install $REL "$H/charts/tossi-ran-rfsim-testbed" -f "$H/charts/tossi-ran-rfsim-testbed/values-cu-du.yaml" -f "$OUT/isac-live.yaml" $(core) $(bind cu) $(img cu.image) $(img du.image) ${SIONNA_DU_IMAGE:+--set du.image.repository=${SIONNA_DU_IMAGE%:*} --set du.image.tag=${SIONNA_DU_IMAGE##*:} --set du.image.pullPolicy=IfNotPresent} $(sub ue.subscriber) --set ue.image.repository=${ISAC_IMAGE%:*} --set ue.image.tag=${ISAC_IMAGE##*:} --set-string "ue.extraArgs={--isac-udp,${ISAC_RX:-127.0.0.1}:5556,--ue-timing-correction-disable}" --set ue.keepalive.target=${PING_TARGET:-127.0.0.1} --set tests.enabled=false $MLF $DAPPF
+    status: untested
+    note: "skyline's live sensing ran bare metal with a 256-tap DU; here the TOSSI images (64 taps: ~150 m of delay)"
+
+  - name: senf-sensing-sim
+    group: ISAC
+    desc: "SenF sensing with the Sionna scene: a gNB with sensing inside it senses ray-traced drone echoes and reports them over Ns to the core's SenF"
+    facets: {radio: zmq, arch: mono, option: sensing}
+    rel: senf-sensing
+    images: [tossi-ran-rfsim-mono-sensing, senf-sensing-test]
+    # the core with its SenF (TossiCore deploys it with the NEF); Ns is at the AMF's N2 address, port 38500
+    needs: [core]
+    vars: {SENSING_GNB_IMAGE: "docker.io/adityagairola23/tossi-ran-rfsim-mono-sensing:senf-29377f611b-avx2-e4dcae0"}
+    run: |
+      [ -n "$AMF" ] || { echo "no core to sense for: the SenF is reached at the core's AMF address (deploy TossiCore first)"; exit 1; }
+      helm upgrade --install $REL "$H/charts/tossi-ran" -f "$H/charts/tossi-ran/values-senf-sensing.yaml" $(core) $(pin) --set image.repository=${SENSING_GNB_IMAGE%:*} --set image.tag=${SENSING_GNB_IMAGE##*:} --set image.pullPolicy=IfNotPresent --set-string configOverlay.sensing.senf_addr=$AMF
+    status: untested
+    note: "the SenF hand-over's test/sionna as a stack: the drones' echo paths were exported from the tossi-isac-sim scene (be32e7); watch the SenF's log (gnbs, measurements) and the NEF's 3gpp-sensing for objects"
+
+  - name: isac-replay
+    group: ISAC
+    desc: "Range-Doppler from a recording, no gNB or USRP"
+    facets: {radio: commercial, arch: mono, option: vanilla}
+    rel: isac
+    images: [isac]
+    needs: [recordings]
+    vars: {ISAC_IMAGE: "docker.io/adityagairola23/isac-node:7e46491146", ISAC_RECORDINGS: /var/lib/tossi-ran/isac-recordings}
+    run: |
+      helm upgrade --install isac "$H/charts/isac-node" --set ue.enabled=false --set viz.recordings=$ISAC_RECORDINGS $(pin) --set image.repository=${ISAC_IMAGE%:*} --set image.tag=${ISAC_IMAGE##*:} --set-file viz.config="$OUT/viz.json"
+    status: tested
+    note: replays recordings of the reference testbed (OAI-ISAC-CSI-RS *.npz) through the unchanged receiver
+
+  # AI-RAN: CU + DU over the rfsimulator with one of the DU's ML features (OCUDU dev_26_10, in the TOSSI images since
+  # ba333fef16) and simulated UEs pinging the core (the uplink the datasets need). The agent writes $OUT/ml.yaml from
+  # the stack's `ml` block (ml_values): the feature's block for ML_MODE over the DU config (du.configOverlay), its
+  # datasets into the DU's log folder (the NMS keeps them: AI studio, Datalake), remote control and JSON metrics for the
+  # NMS, and with MODEL a trained model (AI studio, ML model training) from a ConfigMap. With LIVE_CHANNEL (AI studio,
+  # Simulation) the DU runs the sionna image over a Sionna ray-traced channel instead of the plain rfsimulator.
+  #   ml.modes        the feature block per ML_MODE (upstream Open-AIRAN-Testbed configs/ai-ran)
+  #   ml.extra        more DU config for every mode
+  #   ml.models       what trains a model: {IN} the dataset CSVs, {OUT} the folder its file goes to; `path_key` the
+  #                   block's inference key that names the file, `set` more inference keys; `args` the trainer
+  #                   options the operator may set (numbers only); `gpu` it trains faster on one
+  #   ml.hot_swap     the DU reloads the model file when it changes: a new model needs no restart
+  - name: ai-ran-bsr
+    group: Simulation
+    desc: "AI-RAN, ML BSR periodicity: CU + DU over the rfsimulator with the DU's BSR dataset logger and simulated UEs (AI studio trains the model)"
+    facets: {radio: rfsim, arch: cudu, option: vanilla, ai: ml-bsr}
+    rel: ai-bsr
+    images: [tossi-ran-cu, tossi-ran-rfsim-du, ue]
+    knobs: [ML_MODE, SIM_UE]
+    needs: [core, hostnet]
+    sims_from: ue-sim
+    vars: {SIONNA_DU_IMAGE: "docker.io/adityagairola23/tossi-ran-rfsim-du-sionna:ba333-rfsimfix"}   # with LIVE_CHANNEL (isac-live-sim)
+    prep: &airan_prep '[ -z "$LIVE_CHANNEL" ] || sed "s#__LIVE_CHANNEL__#$LIVE_CHANNEL#" "$H/charts/tossi-ran-rfsim-testbed/values-isac-live.yaml" > "$OUT/live.yaml"'
+    run: &airan_run |
+      helm upgrade --install $REL "$H/charts/tossi-ran-rfsim-testbed" -f "$H/charts/tossi-ran-rfsim-testbed/values-cu-du.yaml" ${LIVE_CHANNEL:+-f "$OUT/live.yaml"} -f "$OUT/ml.yaml" $(core) $(bind cu) $(img cu.image) $(img du.image) ${LIVE_CHANNEL:+${SIONNA_DU_IMAGE:+--set du.image.repository=${SIONNA_DU_IMAGE%:*} --set du.image.tag=${SIONNA_DU_IMAGE##*:} --set du.image.pullPolicy=IfNotPresent}} --set ue.enabled=$([ "$SIM_UE" = 0 ] && echo false || echo true) --set ue.replicaCount=$([ "$SIM_UE" = 0 ] && echo 1 || echo "$SIM_UE") ${PING_TARGET:+--set ue.keepalive.enabled=true --set ue.keepalive.target=$PING_TARGET} $(ueimg ue.image) $(sub ue.subscriber) --set tests.enabled=false
+    ml: *ai_ml_bsr
+    status: untested
+    note: "the DU's BSR logger and model are in the TOSSI images (OCUDU ba333fef16); not yet run end to end from the charts"
+
+  - name: ai-ran-csi
+    group: Simulation
+    desc: "AI-RAN, predictive CSI: CU + DU over the rfsimulator with the DU's CSI dataset logger and simulated UEs (AI studio trains the GRU or Wiener predictor)"
+    facets: {radio: rfsim, arch: cudu, option: vanilla, ai: csi}
+    rel: ai-csi
+    images: [tossi-ran-cu, tossi-ran-rfsim-du, ue]
+    knobs: [ML_MODE, SIM_UE]
+    needs: [core, hostnet]
+    sims_from: ue-sim
+    vars: {SIONNA_DU_IMAGE: "docker.io/adityagairola23/tossi-ran-rfsim-du-sionna:ba333-rfsimfix"}   # with LIVE_CHANNEL (isac-live-sim)
+    prep: *airan_prep
+    run: *airan_run
+    ml: *ai_csi
+    status: untested
+    note: "the DU loads a CSI model at start: a new model restarts the DU; not yet run end to end from the charts"
+
+  - name: ai-ran-mcs
+    group: Simulation
+    desc: "AI-RAN, ML UL MCS: CU + DU over the rfsimulator with the DU's UL MCS dataset logger and simulated UEs (AI studio trains the gradient-boosted model)"
+    facets: {radio: rfsim, arch: cudu, option: vanilla, ai: ml-mcs}
+    rel: ai-mcs
+    images: [tossi-ran-cu, tossi-ran-rfsim-du, ue]
+    knobs: [MCS_ML_MODE, SIM_UE]
+    needs: [core, hostnet]
+    sims_from: ue-sim
+    vars: {SIONNA_DU_IMAGE: "docker.io/adityagairola23/tossi-ran-rfsim-du-sionna:ba333-rfsimfix"}   # with LIVE_CHANNEL (isac-live-sim)
+    prep: *airan_prep
+    run: *airan_run
+    ml: *ai_ml_mcs
+    status: untested
+    note: "no shadow mode upstream; the DU reloads the model file when it changes; not yet run end to end from the charts"

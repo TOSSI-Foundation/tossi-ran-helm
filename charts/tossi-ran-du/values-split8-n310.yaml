@@ -1,0 +1,98 @@
+# radio.mode split8 with a network USRP: N310 (also N300, N320) over 10 GbE.
+# Split 8 keeps the whole PHY in the DU and streams IQ samples to the USRP over UHD.
+#
+#   helm install du charts/tossi-ran-du -f charts/tossi-ran-du/values-split8-n310.yaml \
+#     --set f1.cuAddr=<cu release>-tossi-ran-cu-f1c
+#
+# On the node (see docs/radio-modes.md):
+#   - a 10 GbE port cabled to the N310's SFP+ port 0 (XG image: USRP 192.168.10.2, host
+#     e.g. 192.168.10.1/24), MTU 9000; the RJ45 management port on your LAN
+#   - socket buffers large enough for UHD:
+#       sysctl -w net.core.rmem_max=33554432 net.core.wmem_max=33554432
+#   - the N310's filesystem and FPGA on the image's UHD version (UHD 4.9): the N310 runs its
+#     own Linux (MPM), so update it with the matching Ettus SD-card image, then from the pod
+#       uhd_image_loader --args type=n3xx,addr=192.168.10.2,fpga=XG
+#   - CPU frequency governor "performance"
+#
+# hostNetwork, because UHD tells the N310 to stream to the address it sees on the link: it
+# must be the host port wired to the USRP, not a pod address the USRP cannot route to.
+#
+# Cell: the N310 example (configs/gnb_rf_n310_fdd_n3_20mhz.yml): 20 MHz FDD in band 3
+# at 15 kHz, 30.72 Msps from a 122.88 MHz master clock. For n78 TDD use a cell_cfg like
+# values-split8-x310.yaml's with srate 30.72 (20 MHz) or 61.44 (40 MHz).
+
+radio:
+  mode: split8
+
+network:
+  hostNetwork: true
+  # The address the DU binds F1 to. Empty: the pod IP, here the node's main address.
+  bindAddress: ""
+
+resources:
+  requests:
+    cpu: 8
+    memory: 8Gi
+  limits:
+    cpu: 8
+    memory: 8Gi
+
+config:
+  du-config.yml: |-
+    # F1 to the CU: f1.cuAddr sets f1ap.addrs; the bind addresses are filled in at start
+    # (network.bindAddress, or the pod IP). tossi-ran-cu binds F1-U to 2151.
+    f1ap:
+      retry_connection: true
+    f1u:
+      peer_port: 2151
+
+    ru_sdr:
+      device_driver: uhd
+      # addr: streaming port; add mgmt_addr=<RJ45 address> when the N310 is not discoverable
+      # on the streaming link. 8000-byte frames need MTU 9000 on the host port.
+      device_args: type=n3xx,addr=192.168.10.2,master_clock_rate=122.88e6,send_frame_size=8000,recv_frame_size=8000
+      # internal, external (10 MHz + PPS on the rear panel) or gpsdo (built-in GPSDO, needs
+      # a GPS antenna and fix)
+      clock: internal
+      sync: internal
+      srate: 30.72
+      tx_gain: 35
+      rx_gain: 60
+
+    cell_cfg:
+      dl_arfcn: 368640
+      band: 3
+      channel_bandwidth_MHz: 20
+      common_scs: 15
+      plmn: "00101"
+      tac: 1
+      pci: 1
+      slicing:
+        - sst: 1
+
+    expert_phy:
+      pusch_channel_estimator_td_strategy: average
+      pusch_channel_estimator_cfo_compensation: true
+
+    log:
+      filename: /var/log/tossi-ran/du.log
+      all_level: warning
+      hex_max_size: 0
+
+    pcap:
+      mac_enable: false
+      mac_filename: /var/log/tossi-ran/du_mac.pcap
+
+    metrics:
+      autostart_stdout_metrics: true
+      enable_json: false
+      enable_log: true
+      layers:
+        enable_sched_ue: true
+      periodicity:
+        du_report_period: 1000
+
+    remote_control:
+      bind_addr: 0.0.0.0
+      enabled: false
+      port: 8001

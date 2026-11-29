@@ -1,0 +1,129 @@
+{{- if and .Values.tests.enabled .Values.ue.enabled }}
+{{- $name := printf "%s-e2e-test" .Release.Name }}
+{{- $hook := dict "helm.sh/hook" "test" "helm.sh/hook-delete-policy" "before-hook-creation,hook-succeeded" }}
+# helm test: attach + data path through every UE. The RBAC objects exist only while the test
+# runs; the pod is kept after a failure so its log can be read.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  annotations:
+    {{- toYaml $hook | nindent 4 }}
+    helm.sh/hook-weight: "-10"
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  annotations:
+    {{- toYaml $hook | nindent 4 }}
+    helm.sh/hook-weight: "-10"
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create"]
+  - apiGroups: ["apps"]
+    resources: ["statefulsets"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  annotations:
+    {{- toYaml $hook | nindent 4 }}
+    helm.sh/hook-weight: "-10"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ $name }}
+  labels:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: test
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  serviceAccountName: {{ $name }}
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+  containers:
+    - name: e2e
+      image: "{{ .Values.tests.image.repository }}:{{ .Values.tests.image.tag }}"
+      imagePullPolicy: {{ .Values.tests.image.pullPolicy }}
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+      env:
+        - name: HOME
+          value: /tmp
+        - name: NS
+          value: {{ .Release.Namespace | quote }}
+        - name: STS
+          value: "{{ .Release.Name }}-ue"
+        - name: RELEASE
+          value: {{ .Release.Name | quote }}
+        - name: DN
+          value: {{ .Values.tests.dataNetwork | quote }}
+        - name: ATTACH_TIMEOUT
+          value: {{ .Values.tests.attachTimeout | quote }}
+        - name: PING_COUNT
+          value: {{ .Values.tests.pingCount | quote }}
+        - name: IPERF
+          value: {{ .Values.tests.iperf.enabled | quote }}
+        - name: IPERF_BASE_PORT
+          value: {{ .Values.tests.iperf.basePort | quote }}
+        - name: IPERF_DURATION
+          value: {{ .Values.tests.iperf.duration | quote }}
+      command: ["/bin/sh", "-c"]
+      args:
+        - |
+          set -u
+          want=$(kubectl -n "$NS" get statefulset "$STS" -o jsonpath='{.spec.replicas}')
+          echo "statefulset $STS: $want UE(s); data network $DN"
+          t=0
+          while :; do
+            ready=$(kubectl -n "$NS" get statefulset "$STS" -o jsonpath='{.status.readyReplicas}')
+            # UEs removed by a scale-down count as ready while they deregister
+            have=$(kubectl -n "$NS" get pods -l "app.kubernetes.io/instance=$RELEASE,app.kubernetes.io/component=ue" --no-headers | wc -l)
+            [ "${ready:-0}" -eq "$want" ] && [ "$have" -eq "$want" ] && break
+            if [ "$t" -ge "$ATTACH_TIMEOUT" ]; then
+              echo "FAIL: ${ready:-0}/$want UE(s) attached after ${ATTACH_TIMEOUT}s"; exit 1
+            fi
+            sleep 5; t=$((t + 5))
+          done
+          echo "attached $want/$want"
+          fail=0
+          i=0
+          while [ "$i" -lt "$want" ]; do
+            pod="$STS-$i"
+            ip=$(kubectl -n "$NS" exec "$pod" -- sh -c "ip -4 -o addr show oaitun_ue1 | awk '{print \$4}' | cut -d/ -f1")
+            out=$(kubectl -n "$NS" exec "$pod" -- ping -c "$PING_COUNT" -W 5 -I oaitun_ue1 "$DN" 2>&1 | grep "packet loss")
+            echo "UE $((i + 1)) $pod $ip: ${out:-no reply}"
+            case "$out" in *" 0 received"*|"") fail=1 ;; esac
+            if [ "$IPERF" = "true" ]; then
+              port=$((IPERF_BASE_PORT + i + 1))
+              res=$(kubectl -n "$NS" exec "$pod" -- iperf3 -c "$DN" -p "$port" -B "$ip" -t "$IPERF_DURATION" -R 2>&1 | grep receiver)
+              echo "    iperf3 DL: ${res:-FAILED}"
+              [ -n "$res" ] || fail=1
+            fi
+            i=$((i + 1))
+          done
+          [ "$fail" -eq 0 ] && echo "PASS: $want/$want UE(s) attached with a working data path" || echo "FAIL"
+          exit "$fail"
+{{- end }}

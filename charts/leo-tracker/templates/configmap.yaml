@@ -1,0 +1,36 @@
+{{- if not .Values.script }}{{ fail "set the tracker script: --set-file script=<OCUDU-RAN>/scripts/leo_tracker.py" }}{{ end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    app.kubernetes.io/name: leo-tracker
+    app.kubernetes.io/instance: {{ .Release.Name }}
+data:
+  leo_tracker.py: |
+{{ .Values.script | indent 4 }}
+  # The UE's log as the tracker reads it: the newest log file of the UE pod's container, without the
+  # "<time> stdout F " the kubelet puts before each line; started again when the UE pod restarts.
+  ue_log.py: |
+    import glob, os, re, time
+    PAT = "/var/log/pods/{{ .Release.Namespace }}_{{ .Values.uePod }}_*/{{ .Values.ueContainer }}/*.log"
+    OUT, CRI = "/work/ue.log", re.compile(rb"^\S+ (?:stdout|stderr) [FP] ")
+    cur, pos = None, 0
+    while True:
+        files = sorted(glob.glob(PAT), key=os.path.getmtime)
+        if files and files[-1] != cur:
+            cur, pos = files[-1], 0
+            open(OUT, "wb").close()
+        if cur:
+            try:
+                with open(cur, "rb") as f:
+                    f.seek(pos)
+                    data = f.read()
+                end = data.rfind(b"\n") + 1  # whole lines only
+                if end:
+                    with open(OUT, "ab") as o:
+                        o.write(b"".join(CRI.sub(b"", l) + b"\n" for l in data[:end].splitlines()))
+                    pos += end
+            except OSError:
+                pass
+        time.sleep(1)

@@ -1,0 +1,76 @@
+diff --git a/rfsim_multi_ue.sh b/rfsim_multi_ue.sh
+index 1d8cbe8..db4312a 100755
+--- a/rfsim_multi_ue.sh
++++ b/rfsim_multi_ue.sh
+@@ -187,6 +187,11 @@ case $BW in
+ esac
+ 
+ OAI=${OAI:-/home/seven/OAI_RAN}
++# Absolute, because run_ue cd's into $BUILD before passing $UECAP to the UE: a relative
++# -a (such as ../OAI-RAN) would leave --uecap_file pointing nowhere and the UE aborts on
++# AssertFatal(max_mimo_layers > 0). -m, not -f: -k runs without -a, and the default path
++# need not exist.
++OAI=$(readlink -m "$OAI")
+ BUILD=$OAI/cmake_targets/ran_build/build
+ UECAP=${UECAP:-$OAI/targets/PROJECTS/GENERIC-NR-5GC/CONF/uecap_ports1.xml}
+ MULTI_UE=$OAI/tools/scripts/multi-ue.sh
+@@ -223,12 +228,12 @@ record_failed_ues() {
+             fi
+             echo "--- why it failed (nas / rrc / sync) ---"
+             grep -aiE "reject|failure|authentic|identity|deregist|RRCRelease|out of sync|no cell|synch" "$out" |
+-                grep -av "pucch_resource_indicator" | tail -12 | cut -c1-160
++                grep -av "pucch_resource_indicator" | tail -12 | cut -c1-160 || true
+             echo "--- last output from the UE ---"
+-            grep -av '^[[:space:]]*$' "$out" | tail -25 | cut -c1-160
++            grep -av '^[[:space:]]*$' "$out" | tail -25 | cut -c1-160 || true
+             rm -f "$out"
+             echo "--- gNB lines mentioning release or radio link failure ---"
+-            grep -aiE "release|RLF" "$GNB_LOG" 2>/dev/null | tail -10
++            grep -aiE "release|RLF" "$GNB_LOG" 2>/dev/null | tail -10 || true
+         } >>"$FAIL_LOG"
+     done
+     if [ "$failed" -gt 0 ]; then
+@@ -425,11 +430,41 @@ run_iperf() {
+     read -r
+ }
+ 
++# Wait (up to 90 s) until the gNB's latest cell metrics report no UEs, so the next run
++# does not start while the gNB and the core are still releasing the previous one's UEs.
++wait_gnb_idle() {
++    local w=0 ues
++    [ -f "$GNB_LOG" ] && pgrep -x gnb >/dev/null 2>&1 || return 0
++    while [ "$w" -lt 90 ]; do
++        ues=$(tail -n 4000 "$GNB_LOG" 2>/dev/null | grep -a "Scheduler cell" | tail -1 |
++              grep -oE 'nof_ues=[0-9]+' | cut -d= -f2 || true)
++        [ "${ues:-0}" -eq 0 ] && return 0
++        sleep 1
++        w=$((w + 1))
++    done
++    echo "warning: gNB still reports ${ues} UEs after ${w}s"
++}
++
+ stop() {
+-    tmux kill-session -t "$SESSION" 2>/dev/null || true
++    # Let each UE deregister: SIGINT runs OAI's trigger_deregistration, which sends a NAS
++    # Deregistration Request and exits 5 s later. A kill -9 leaves the UE registered in the
++    # core and attached in the gNB until RLF, and the next run's first registrations stall
++    # behind that cleanup long enough for the gNB to release them ("UE did not request a
++    # PDU session after 3000ms").
++    # The relaunch loops are frozen, not killed, until the UEs are gone: each loop is the
++    # session leader of its tmux pane, and its death sends SIGHUP to the UE in the pane,
++    # which ends it at once, before it can deregister.
++    pkill -STOP -f "$SELF --ue" 2>/dev/null || true
++    pkill -INT -x nr-uesoftmodem 2>/dev/null || true
++    local w=0
++    while pgrep -x nr-uesoftmodem >/dev/null 2>&1 && [ "$w" -lt 15 ]; do
++        sleep 1
++        w=$((w + 1))
++    done
+     pkill -9 -f "$SELF --ue" 2>/dev/null || true
+-    sleep 1
++    tmux kill-session -t "$SESSION" 2>/dev/null || true
+     pkill -9 -x nr-uesoftmodem 2>/dev/null || true
++    wait_gnb_idle
+     sleep 2
+     local ns
+     for ns in $(ip netns list | awk '{print $1}' | grep '^ue[0-9]*$'); do

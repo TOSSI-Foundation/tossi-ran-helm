@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+# PTP on one node, for an O-RU over Open Fronthaul. The TOSSI RAN deploy agent installs it (release tossi-ptp-<node>)
+# when a split 7.2x stack's site values have a ptp block and nothing serves PTP on that port yet; it stays when the
+# stack stops (other stacks on the node share it). A ptp4l you run yourself on the port is left alone.
+
+# -- the node (kubernetes.io/hostname) and its port to the PTP grandmaster / the switch's boundary clock: its PHC
+node: ""
+interface: ""
+
+image:
+  repository: docker.io/adityagairola23/tossi-ran-host
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+# -- ITU-T G.8275.1 (full timing support, Ethernet multicast), as a client: the usual profile for O-RAN LLS-C1/C3.
+# Every key is a ptp4l.conf [global] option; null drops one.
+profile:
+  domainNumber: 24
+  network_transport: L2
+  # 01:80:C2:00:00:0E (non-forwardable, the profile's) or 01:1B:19:00:00:00 (forwardable: some O-RUs and switches)
+  ptp_dst_mac: "01:80:C2:00:00:0E"
+  dataset_comparison: G.8275.x
+  G.8275.defaultDS.localPriority: 128
+  G.8275.portDS.localPriority: 128
+  maxStepsRemoved: 255
+  logAnnounceInterval: -3
+  logSyncInterval: -4
+  logMinDelayReqInterval: -4
+  clientOnly: 1
+  time_stamping: hardware
+  # E810 and ConnectX need longer than the 10 ms default to hand back a TX timestamp
+  tx_timestamp_timeout: 100
+
+# -- a whole ptp4l.conf instead of the profile (a site's own file); the port is still given by -i
+config: ""
+
+phc2sys:
+  # -- the system clock from the port's PHC (the gNB times its slots from the system clock). Off when something else
+  # already runs phc2sys on the node: two of them fight over the clock.
+  enabled: true
+  # -- empty: -s <interface> -c CLOCK_REALTIME -w -n <domain> -R 8
+  args: ""

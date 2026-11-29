@@ -1,0 +1,61 @@
+{{- /*
+SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+*/ -}}
+{{ .Release.Name }} deployed to namespace: {{ .Release.Namespace }}
+{{- $mode := .Values.radio.mode }}
+{{- $fullname := include "tossi-ran.fullname" . }}
+Radio: {{ $mode }}
+{{- $services := list }}
+{{- if has $mode (list "rfsim" "zmq") }}
+{{- $r := index .Values.radio $mode }}
+{{- $ports := printf "%v/TCP" (ternary $r.port $r.txPort (eq $mode "rfsim")) }}
+{{- $svc := printf "  %-40s %-14s %s" (printf "%s-%s" $fullname $mode) ($r.service.type | default "ClusterIP") $ports }}
+{{- $services = append $services $svc }}
+{{- end }}
+{{- if .Values.metricsService.enabled }}
+{{- $ports := printf "%v/TCP" .Values.metricsService.port }}
+{{- $svc := printf "  %-40s %-14s %s" (printf "%s-metrics" (include "tossi-ran.fullname" .)) (.Values.metricsService.type | default "ClusterIP") $ports }}
+{{- $services = append $services $svc }}
+{{- end }}
+{{- if and .Values.o1.enable_ocudu_o1 .Values.o1.netconfServer.service }}
+{{- $ports := printf "%v/TCP" (.Values.o1.o1Port | default 830) }}
+{{- $svc := printf "  %-40s %-14s %s" (printf "%s-o1" (include "tossi-ran.fullname" .)) (.Values.o1.netconfServer.service.type | default "NodePort") $ports }}
+{{- $services = append $services $svc }}
+{{- end }}
+{{- if .Values.service.enabled }}
+{{- $ports := list }}
+{{- if .Values.service.ports.n2.enabled }}{{- $ports = append $ports (printf "%v/SCTP" .Values.service.ports.n2.port) }}{{- end }}
+{{- if .Values.service.ports.n3.enabled }}{{- $ports = append $ports (printf "%v/UDP" .Values.service.ports.n3.port) }}{{- end }}
+{{- $svc := printf "  %-40s %-14s %s" (printf "%s-lb" (include "tossi-ran.fullname" .)) (.Values.service.type | default "LoadBalancer") ($ports | join " ") }}
+{{- $services = append $services $svc }}
+{{- end }}
+{{- if $services }}
+
+Services:
+{{- range $services }}
+{{ . }}
+{{- end }}
+{{- end }}
+{{- $log := printf "%s/%sgnb.log" .Values.persistence.mountPath (ternary "current/" "" (and .Values.persistence.enabled .Values.persistence.preserveOldLogs)) }}
+{{- if eq $mode "rfsim" }}
+
+Simulated OAI nrUEs connect with:
+  --rfsim --rfsimulator.serveraddr {{ $fullname }}-rfsim.{{ .Release.Namespace }}.svc.cluster.local --rfsimulator.serverport {{ .Values.radio.rfsim.port }}
+gNB log (scheduler metrics for the TOSSI report): {{ $log }}
+{{- else if eq $mode "zmq" }}
+
+srsUE (charts/srsue-zmq) connects its receive socket to:
+  rx_port=tcp://{{ $fullname }}-zmq.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.radio.zmq.txPort }}
+and the gNB's receive socket must point at the UE's transmit socket (rx_port in ru_sdr.device_args).
+{{- else if eq $mode "split8" }}
+
+Check the USRP from inside the pod:
+  kubectl -n {{ .Release.Namespace }} exec deploy/{{ $fullname }} -- uhd_find_devices
+gNB log: {{ $log }}
+{{- else if eq $mode "split7_2" }}
+
+Fronthaul (ru_ofh) health is in the gNB's RU metrics: on-time vs early/late packets per cell.
+  kubectl -n {{ .Release.Namespace }} logs deploy/{{ $fullname }} | grep -i -A3 ofh
+gNB log: {{ $log }}
+{{- end }}

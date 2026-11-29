@@ -1,0 +1,259 @@
+{{- if and .Values.networkPolicy.enabled (not .Values.network.hostNetwork) }}
+{{- $protectN2 := and .Values.ipsec.enabled .Values.ipsec.protectN2 }}
+{{- $protectN3 := and .Values.ipsec.enabled .Values.ipsec.protectN3 }}
+
+# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "tossi-ran-cu.fullname" . }}
+  labels:
+    {{- include "tossi-ran-cu.labels" . | nindent 4 }}
+  annotations:
+    description: "Network policy for CU (only effective when hostNetwork: false)"
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "tossi-ran-cu.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+
+  ingress:
+    {{- if .Values.networkPolicy.ingress.fiveGCore.enabled }}
+    # Allow traffic from 5G core (N2/N3 interfaces). An interface protected with ipsec.protectN2
+    # or ipsec.protectN3 is carried in the tunnel, so its plaintext port is deliberately absent.
+    - from:
+      {{- toYaml .Values.networkPolicy.ingress.fiveGCore.from | nindent 6 }}
+      {{- if and (or $protectN2 $protectN3) (eq .Values.ipsec.encapsulation "native") }}
+      # Native ESP is IP protocol 50, and a policy can only name TCP, UDP and SCTP, so
+      # this rule has to permit every protocol to the peer — including the plaintext
+      # ports. That is the cost of `native`, and why `udp` is the default.
+      {{- else }}
+      ports:
+        {{- if not $protectN2 }}
+        - protocol: SCTP
+          port: 38412  # N2 (NGAP)
+        {{- end }}
+        {{- if not $protectN3 }}
+        - protocol: UDP
+          port: 2152   # N3 (GTP-U)
+        {{- end }}
+        {{- if or $protectN2 $protectN3 }}
+        {{- if not .Values.ipsec.ikeOnNatTPortOnly }}
+        - protocol: UDP
+          port: 500   # IKE
+        {{- end }}
+        - protocol: UDP
+          port: 4500  # IKE, and ESP once either end is behind address translation
+        {{- end }}
+      {{- end }}
+    {{- end }}
+
+    {{- if .Values.networkPolicy.ingress.du.enabled }}
+    {{- if .Values.ipsec.enabled }}
+    # With IPsec on, the peer may send nothing but the tunnel itself. The plaintext
+    # F1 ports are deliberately absent here: leaving them open would keep alive the
+    # exact path this feature exists to close.
+    - from:
+      {{- toYaml .Values.networkPolicy.ingress.du.from | nindent 6 }}
+      {{- if eq .Values.ipsec.encapsulation "udp" }}
+      ports:
+        {{- if not .Values.ipsec.ikeOnNatTPortOnly }}
+        - protocol: UDP
+          port: 500   # IKE
+        {{- end }}
+        - protocol: UDP
+          port: 4500  # IKE, and ESP once either end is behind address translation
+      {{- else }}
+      # Native ESP is IP protocol 50, and a policy can only name TCP, UDP and SCTP,
+      # so this rule has to permit every protocol to the peer — including the
+      # plaintext F1 ports. That is the cost of `native`, and why `udp` is default.
+      {{- end }}
+    {{- else }}
+    # Allow traffic from DU (F1-C/F1-U interfaces)
+    - from:
+      {{- toYaml .Values.networkPolicy.ingress.du.from | nindent 6 }}
+      ports:
+        - protocol: SCTP
+          port: 38472  # F1-C interface (F1AP)
+        - protocol: UDP
+          port: {{ .Values.f1uService.targetPort }}  # F1-U interface (GTP-U, internal port)
+    {{- end }}
+    {{- end }}
+
+    {{- if .Values.networkPolicy.ingress.xn.enabled }}
+    {{- if .Values.ipsec.enabled }}
+    # With IPsec on, the peer may exchange nothing but the tunnel itself. The plaintext
+    # Xn ports are deliberately absent here: leaving them open would keep alive the
+    # exact path this feature exists to close.
+    - from:
+      {{- toYaml .Values.networkPolicy.ingress.xn.from | nindent 6 }}
+      {{- if eq .Values.ipsec.encapsulation "udp" }}
+      ports:
+        {{- if not .Values.ipsec.ikeOnNatTPortOnly }}
+        - protocol: UDP
+          port: 500   # IKE
+        {{- end }}
+        - protocol: UDP
+          port: 4500  # IKE, and ESP once either end is behind address translation
+      {{- else }}
+      # Native ESP is IP protocol 50, and a policy can only name TCP, UDP and SCTP, so
+      # this rule has to permit every protocol to the peer — including the plaintext
+      # ports. That is the cost of `native`, and why `udp` is the default.
+      {{- end }}
+    {{- else }}
+    # Allow traffic from an Xn peer (Xn-C and Xn-U)
+    - from:
+      {{- toYaml .Values.networkPolicy.ingress.xn.from | nindent 6 }}
+      ports:
+        - protocol: SCTP
+          port: 38422  # Xn-C (XnAP)
+        - protocol: UDP
+          port: {{ .Values.networkPolicy.ingress.xn.xnuPort }}  # Xn-U (GTP-U)
+    {{- end }}
+    {{- end }}
+
+    {{- if and .Values.metricsService.enabled .Values.networkPolicy.ingress.monitoring.enabled }}
+    # Allow traffic from monitoring systems (Telegraf)
+    - from:
+      {{- toYaml .Values.networkPolicy.ingress.monitoring.from | nindent 6 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.metricsService.port }}
+    {{- end }}
+
+    {{- range .Values.networkPolicy.ingress.custom }}
+    # Custom ingress rule
+    - {{ toYaml . | nindent 6 }}
+    {{- end }}
+
+  egress:
+    {{- if .Values.networkPolicy.egress.fiveGCore.enabled }}
+    # Allow traffic to 5G core (N2/N3). An interface protected with ipsec.protectN2
+    # or ipsec.protectN3 is carried in the tunnel, so its plaintext port is deliberately absent.
+    - to:
+      {{- toYaml .Values.networkPolicy.egress.fiveGCore.to | nindent 6 }}
+      {{- if and (or $protectN2 $protectN3) (eq .Values.ipsec.encapsulation "native") }}
+      # Native ESP is IP protocol 50, and a policy can only name TCP, UDP and SCTP, so
+      # this rule has to permit every protocol to the peer — including the plaintext
+      # ports. That is the cost of `native`, and why `udp` is the default.
+      {{- else }}
+      ports:
+        {{- if not $protectN2 }}
+        - protocol: SCTP
+          port: 38412  # N2 (NGAP)
+        {{- end }}
+        {{- if not $protectN3 }}
+        - protocol: UDP
+          port: 2152   # N3 (GTP-U)
+        {{- end }}
+        {{- if or $protectN2 $protectN3 }}
+        {{- if not .Values.ipsec.ikeOnNatTPortOnly }}
+        - protocol: UDP
+          port: 500   # IKE
+        {{- end }}
+        - protocol: UDP
+          port: 4500  # IKE, and ESP once either end is behind address translation
+        {{- end }}
+      {{- end }}
+    {{- end }}
+
+    {{- if .Values.networkPolicy.egress.du.enabled }}
+    {{- if .Values.ipsec.enabled }}
+    # With IPsec on, the peer may send nothing but the tunnel itself. The plaintext
+    # F1 ports are deliberately absent here: leaving them open would keep alive the
+    # exact path this feature exists to close.
+    - to:
+      {{- toYaml .Values.networkPolicy.egress.du.to | nindent 6 }}
+      {{- if eq .Values.ipsec.encapsulation "udp" }}
+      ports:
+        {{- if not .Values.ipsec.ikeOnNatTPortOnly }}
+        - protocol: UDP
+          port: 500   # IKE
+        {{- end }}
+        - protocol: UDP
+          port: 4500  # IKE, and ESP once either end is behind address translation
+      {{- else }}
+      # Native ESP is IP protocol 50, and a policy can only name TCP, UDP and SCTP,
+      # so this rule has to permit every protocol to the peer — including the
+      # plaintext F1 ports. That is the cost of `native`, and why `udp` is default.
+      {{- end }}
+    {{- else }}
+    # Allow traffic to DU (F1-C/F1-U)
+    - to:
+      {{- toYaml .Values.networkPolicy.egress.du.to | nindent 6 }}
+      ports:
+        - protocol: SCTP
+          port: 38472  # F1-C (F1AP)
+        - protocol: UDP
+          port: 2152   # F1-U (GTP-U)
+    {{- end }}
+    {{- end }}
+
+    {{- if .Values.networkPolicy.egress.xn.enabled }}
+    {{- if .Values.ipsec.enabled }}
+    # With IPsec on, the peer may exchange nothing but the tunnel itself. The plaintext
+    # Xn ports are deliberately absent here: leaving them open would keep alive the
+    # exact path this feature exists to close.
+    - to:
+      {{- toYaml .Values.networkPolicy.egress.xn.to | nindent 6 }}
+      {{- if eq .Values.ipsec.encapsulation "udp" }}
+      ports:
+        {{- if not .Values.ipsec.ikeOnNatTPortOnly }}
+        - protocol: UDP
+          port: 500   # IKE
+        {{- end }}
+        - protocol: UDP
+          port: 4500  # IKE, and ESP once either end is behind address translation
+      {{- else }}
+      # Native ESP is IP protocol 50, and a policy can only name TCP, UDP and SCTP, so
+      # this rule has to permit every protocol to the peer — including the plaintext
+      # ports. That is the cost of `native`, and why `udp` is the default.
+      {{- end }}
+    {{- else }}
+    # Allow traffic to an Xn peer (Xn-C and Xn-U)
+    - to:
+      {{- toYaml .Values.networkPolicy.egress.xn.to | nindent 6 }}
+      ports:
+        - protocol: SCTP
+          port: 38422  # Xn-C (XnAP)
+        - protocol: UDP
+          port: {{ .Values.networkPolicy.egress.xn.xnuPort }}  # Xn-U (GTP-U)
+    {{- end }}
+    {{- end }}
+
+    {{- if .Values.networkPolicy.egress.dnsTo }}
+    # Allow DNS resolution
+    - to:
+        {{- toYaml .Values.networkPolicy.egress.dnsTo | nindent 8 }}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    {{- else }}
+    # Allow DNS resolution. No destination is named, so this is port 53 to anywhere.
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    {{- end }}
+
+    {{- if .Values.networkPolicy.egress.monitoring.enabled }}
+    # Allow traffic to monitoring systems
+    - to:
+      {{- toYaml .Values.networkPolicy.egress.monitoring.to | nindent 6 }}
+      ports:
+        - protocol: TCP
+          port: 8086  # InfluxDB
+    {{- end }}
+
+    {{- range .Values.networkPolicy.egress.custom }}
+    # Custom egress rule
+    - {{ toYaml . | nindent 6 }}
+    {{- end }}
+{{- end }}

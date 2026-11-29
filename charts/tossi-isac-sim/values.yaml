@@ -1,0 +1,21 @@
+image:
+  repository: docker.io/adityagairola23/tossi-isac-sim
+  tag: "2.3.1-20261125"
+  pullPolicy: IfNotPresent
+# the GPU server's node (kubernetes.io/hostname); the agent sets it to the node it found the GPU on
+node: ""
+# false: no GPU on the node, Sionna runs on the CPU (the agent sets it from its GPU probe)
+gpu: true
+# the NVIDIA container runtime's RuntimeClass (the agent creates it when missing)
+runtimeClassName: nvidia
+# the service listens here, on the node's address (hostNetwork: the DU pods on the RAN server reach it, and its live
+# channel's ZMQ ports, directly)
+port: 8110
+# runs, scenes and work files, kept on the node across restarts
+stateDir: /var/lib/tossi-isac-sim
+# the Secret holding TOSSI_ISAC_SIM_TOKEN (this service's), TOSSI_RAN_DEPLOY_URL and TOSSI_RAN_DEPLOY_TOKEN (the RAN
+# deploy agent it deploys through); the agent creates it, nobody types it
+secretName: tossi-isac-sim
+resources:
+  requests: {cpu: "2", memory: 8Gi}
+  limits: {memory: 24Gi}

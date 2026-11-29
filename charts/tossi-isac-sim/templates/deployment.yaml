@@ -1,0 +1,58 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  labels: {app.kubernetes.io/name: tossi-isac-sim, app.kubernetes.io/instance: {{ .Release.Name }}}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}                      # one service owns the GPU and the run state at a time
+  selector:
+    matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: tossi-isac-sim, app.kubernetes.io/instance: {{ .Release.Name }}}
+      annotations:
+        checksum/secret-name: {{ .Values.secretName | quote }}
+    spec:
+      {{- if .Values.gpu }}
+      runtimeClassName: {{ .Values.runtimeClassName }}
+      {{- end }}
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      {{- with .Values.node }}
+      nodeSelector: {kubernetes.io/hostname: {{ . | quote }}}
+      {{- end }}
+      containers:
+        - name: isac-sim
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- if .Values.gpu }}
+          # privileged keeps the GPU: on a node whose systemd reloads (daemon-reload), an unprivileged container loses
+          # its NVIDIA devices after a while ("Failed to initialize NVML: Unknown Error") and Sionna falls back to the CPU
+          securityContext: {privileged: true}
+          {{- end }}
+          command: ["/opt/envs/service/bin/uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "{{ .Values.port }}", "--workers", "1"]
+          env:
+            {{- if .Values.gpu }}
+            - {name: NVIDIA_VISIBLE_DEVICES, value: all}
+            - {name: NVIDIA_DRIVER_CAPABILITIES, value: "compute,utility,graphics"}
+            {{- end }}
+            - {name: TOSSI_ISAC_SIM_STATE, value: {{ .Values.stateDir | quote }}}
+            - {name: SKYLINE_WORK_DIR, value: "{{ .Values.stateDir }}/work"}
+          envFrom:
+            - secretRef: {name: {{ .Values.secretName }}}
+          ports:
+            - {name: http, containerPort: {{ .Values.port }}}
+          readinessProbe:
+            httpGet: {path: /docs, port: {{ .Values.port }}}
+            periodSeconds: 5
+          startupProbe:
+            httpGet: {path: /docs, port: {{ .Values.port }}}
+            periodSeconds: 5
+            failureThreshold: 60
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - {name: state, mountPath: {{ .Values.stateDir }}}
+      volumes:
+        - name: state
+          hostPath: {path: {{ .Values.stateDir }}, type: DirectoryOrCreate}

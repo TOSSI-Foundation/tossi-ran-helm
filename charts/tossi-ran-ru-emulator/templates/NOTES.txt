@@ -1,0 +1,8 @@
+{{- $cfg := fromYaml (index .Values.config "ru_emulator.yml") -}}
+{{ .Release.Name }}: TOSSI RAN O-RU emulator, {{ len (dig "ru_emu" "cells" list $cfg) }} cell(s), {{ ternary "DPDK" "raw sockets" (hasKey $cfg "dpdk") }}
+{{- range (dig "ru_emu" "cells" list $cfg) }}
+  {{ .network_interface }}: RU {{ .ru_mac_addr }} <- DU {{ .du_mac_addr }}, VLAN {{ .vlan_tag }}, {{ .bandwidth }} MHz
+{{- end }}
+
+Its KPI table (on-time / early / late fronthaul packets per plane, every second):
+  kubectl -n {{ .Release.Namespace }} logs -f deploy/{{ include "ru-emulator.fullname" . }}

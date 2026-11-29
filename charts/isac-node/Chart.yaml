@@ -1,0 +1,8 @@
+apiVersion: v2
+name: isac-node
+description: coRAN Labs ISAC node - OAI nr-uesoftmodem with the CSI-RS sensing tap on a USRP, sensing an OCUDU gNB's downlink CSI-RS/TRS (https://coranlabs.com/isac)
+type: application
+version: 0.1.0
+appVersion: "7e46491146"
+home: https://coranlabs.com/isac
+sources: [https://github.com/coranlabs/ISAC_node_nrUE]

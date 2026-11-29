@@ -1,0 +1,46 @@
+# LiteOn FlexFi O-RU (n78, 100 MHz, 4T4R) over Open Fronthaul 7.2 on this site's E810 VF 0000:51:11.0 (DPDK,
+# vfio-pci), PTP from ptp4l on the node. Tested on 2026-11-03 with a real UE attached. Site values: change the VF,
+# MACs and AMF for another site.
+# The node's side, checked by every check of a stack on these values and set up by its deploy before the gNB
+# (examples/fronthaul.md). The VFs come from the config's ru_ofh cells: network_interface is a VF's PCI address,
+# du_mac_addr its MAC. This site: an Intel E810 port, its VFs on vfio-pci, the port tagging VLAN 564.
+fronthaul:
+  # pf: ens3f1        # the port; empty: the port the cells' VF (network_interface) belongs to
+  count: 2            # VFs made on the port (at least one per cell)
+  vlan: 564           # the O-RU's C/U-plane VLAN, tagged by the port (leave it out when ru_ofh tags: vlan_tag_cp/up)
+  spoofchk: false
+  mtu: 1500
+  rings: 8160         # ethtool -G rx/tx
+  driver: vfio-pci    # Intel VFs to DPDK; NVIDIA ConnectX: mlx5_core (examples/fronthaul.md)
+ptp:
+  # interface: ens3f1 # empty: the fronthaul port. A ptp4l already running on it (yours) is checked, never replaced
+  profile:            # charts/tossi-ptp's G.8275.1 profile, with this site's forwardable PTP address
+    ptp_dst_mac: "01:1B:19:00:00:00"
+radio:
+  mode: split7_2
+  split7_2:
+    keepEalCpus: true
+network:
+  hostNetwork: true
+image:
+  pullPolicy: IfNotPresent
+podSecurityContext:
+  runAsNonRoot: false
+  runAsUser: 0
+  runAsGroup: 0
+  fsGroup: 0
+securityContext:
+  privileged: true
+  allowPrivilegeEscalation: true
+resources:
+  requests:
+    cpu: 4
+    memory: 16Gi
+    hugepages-1Gi: 4Gi
+  limits:
+    memory: 16Gi
+    hugepages-1Gi: 4Gi
+config:
+  du-config.yml: "f1ap:\n  retry_connection: true\nf1u:\n  peer_port: 2151\nhal:\n  eal_args: --lcores (0-1)@(0,2,4) -a 0000:51:11.0 --iova-mode=pa --log-level=pmd.net.iavf:8\n    --log-level=bus.pci:8\nexpert_phy:\n  allow_request_on_empty_uplink_slot: true\n  max_proc_delay: 5\nru_ofh:\n  t1a_max_cp_dl: 429\n  t1a_min_cp_dl: 285\n  t1a_max_cp_ul: 429\n  t1a_min_cp_ul: 285\n  t1a_max_up: 196\n  t1a_min_up: 96\n  ta4_max: 180\n  ta4_min: 110\n  is_prach_cp_enabled: true\n  ignore_ecpri_payload_size: false\n  ignore_ecpri_seq_id: true\n  compr_method_ul: bfp\n  compr_bitwidth_ul: 9\n  compr_method_dl: bfp\n  compr_bitwidth_dl: 9\n  compr_method_prach: bfp\n  compr_bitwidth_prach: 9\n  enable_ul_static_compr_hdr: true\n  enable_dl_static_compr_hdr: true\n  iq_scaling: 5.0\n  cells:\n  - network_interface: '0000:51:11.0'\n    ru_mac_addr: e8:c7:4f:1e:c7:4d\n    du_mac_addr: 00:11:22:33:44:77\n    enable_promiscuous: true\n    prach_port_id:\n    - 4\n    - 5\n    - 6\n    - 7\n    dl_port_id:\n    - 0\n    - 1\n    - 2\n    - 3\n    ul_port_id:\n    - 0\n    - 1\n    - 2\n    - 3\ncell_cfg:\n  dl_arfcn: 630048\n  band: 78\n  channel_bandwidth_MHz: 100\n  common_scs: 30\n  plmn: '00101'\n  tac: 1\n  pci: 1\n  nof_antennas_dl: 4\n  nof_antennas_ul: 4\n  ssb:\n    ssb_block_power_dbm: 0\n    offset_to_point_a: 252\n    k_ssb: 12\n  pdcch:\n    common:\n      coreset0_index: 11\n  prach:\n    prach_config_index: 159\n    prach_root_sequence_index: 1\n    zero_correlation_zone: 0\n    prach_frequency_start: 22\n    preamble_rx_target_pw: -80\n    preamble_trans_max: 200\n    ra_resp_window: 10\n  tdd_ul_dl_cfg:\n    dl_ul_tx_period: 5\n    nof_dl_slots: 3\n    nof_dl_symbols: 6\n    nof_ul_slots: 1\n    nof_ul_symbols: 4\n  pusch:\n    p0_nominal_with_grant: -96\n    msg3_delta_preamble: 2\nexpert_execution:\n  affinities:\n    main_pool_cpus: 1,3,5,7,9,11,13\n    main_pool_pinning: mask\n  threads:\n    main_pool:\n      nof_threads: 7\nlog:\n  filename: /var/log/tossi-ran/gnb.log\n  all_level: info\npcap:\n  mac_enable: false\n  mac_filename: /tmp/gnb_mac.pcap\nmetrics:\n  autostart_stdout_metrics: true\n  enable_json: true\n  layers:\n    enable_sched: true\n    enable_sched_ue: true\n    enable_mac: true\n    enable_rlc: true\n    enable_du_low: true\n    enable_ru: true\nremote_control:\n  bind_addr: 127.0.0.1\n  enabled: true\n  port: 8001\n"
+f1:
+  cuAddr: cu-tossi-ran-cu-f1c

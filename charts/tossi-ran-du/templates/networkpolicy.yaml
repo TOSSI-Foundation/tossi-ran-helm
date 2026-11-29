@@ -1,0 +1,150 @@
+{{- if and .Values.networkPolicy.enabled (not .Values.network.hostNetwork) }}
+
+# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "tossi-ran-du.fullname" . }}
+  labels:
+    {{- include "tossi-ran-du.labels" . | nindent 4 }}
+  annotations:
+    description: "Network policy for DU (only effective when hostNetwork: false)"
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "tossi-ran-du.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+
+  ingress:
+    {{- if .Values.networkPolicy.ingress.cu.enabled }}
+    {{- if .Values.ipsec.enabled }}
+    # With IPsec on, the peer may send nothing but the tunnel itself. The plaintext
+    # F1 ports are deliberately absent here: leaving them open would keep alive the
+    # exact path this feature exists to close.
+    - from:
+      {{- toYaml .Values.networkPolicy.ingress.cu.from | nindent 6 }}
+      {{- if eq .Values.ipsec.encapsulation "udp" }}
+      ports:
+        {{- if not .Values.ipsec.ikeOnNatTPortOnly }}
+        - protocol: UDP
+          port: 500   # IKE
+        {{- end }}
+        - protocol: UDP
+          port: 4500  # IKE, and ESP once either end is behind address translation
+      {{- else }}
+      # Native ESP is IP protocol 50, and a policy can only name TCP, UDP and SCTP,
+      # so this rule has to permit every protocol to the peer — including the
+      # plaintext F1 ports. That is the cost of `native`, and why `udp` is default.
+      {{- end }}
+    {{- else }}
+    # Allow traffic from CU (F1-C/F1-U interfaces)
+    - from:
+      {{- toYaml .Values.networkPolicy.ingress.cu.from | nindent 6 }}
+      ports:
+        - protocol: SCTP
+          port: {{ .Values.f1cService.port }}  # F1-C interface (F1AP)
+        - protocol: UDP
+          port: {{ .Values.f1uService.port }}  # F1-U interface (GTP-U)
+    {{- end }}
+    {{- end }}
+
+    {{- if and .Values.metricsService.enabled .Values.networkPolicy.ingress.monitoring.enabled }}
+    # Allow traffic from monitoring systems (Telegraf)
+    - from:
+      {{- toYaml .Values.networkPolicy.ingress.monitoring.from | nindent 6 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.metricsService.port }}
+    {{- end }}
+
+    {{- $simUes := .Values.networkPolicy.ingress.simulatedUes }}
+    {{- if and (has .Values.radio.mode (list "rfsim" "zmq")) $simUes.enabled }}
+    # Allow simulated UEs to dial the radio port (rfsim server, or the downlink ZeroMQ socket)
+    - from:
+      {{- toYaml $simUes.from | nindent 6 }}
+      ports:
+        - protocol: TCP
+          port: {{ ternary .Values.radio.rfsim.port .Values.radio.zmq.txPort (eq .Values.radio.mode "rfsim") }}
+    {{- end }}
+
+
+    {{- range .Values.networkPolicy.ingress.custom }}
+    # Custom ingress rule
+    - {{ toYaml . | nindent 6 }}
+    {{- end }}
+
+  egress:
+    {{- if .Values.networkPolicy.egress.cu.enabled }}
+    {{- if .Values.ipsec.enabled }}
+    # With IPsec on, the peer may send nothing but the tunnel itself. The plaintext
+    # F1 ports are deliberately absent here: leaving them open would keep alive the
+    # exact path this feature exists to close.
+    - to:
+      {{- toYaml .Values.networkPolicy.egress.cu.to | nindent 6 }}
+      {{- if eq .Values.ipsec.encapsulation "udp" }}
+      ports:
+        {{- if not .Values.ipsec.ikeOnNatTPortOnly }}
+        - protocol: UDP
+          port: 500   # IKE
+        {{- end }}
+        - protocol: UDP
+          port: 4500  # IKE, and ESP once either end is behind address translation
+      {{- else }}
+      # Native ESP is IP protocol 50, and a policy can only name TCP, UDP and SCTP,
+      # so this rule has to permit every protocol to the peer — including the
+      # plaintext F1 ports. That is the cost of `native`, and why `udp` is default.
+      {{- end }}
+    {{- else }}
+    # Allow traffic to CU (F1-C/F1-U)
+    - to:
+      {{- toYaml .Values.networkPolicy.egress.cu.to | nindent 6 }}
+      ports:
+        - protocol: SCTP
+          port: {{ .Values.f1cService.port }}  # F1-C (F1AP)
+        - protocol: UDP
+          port: {{ .Values.f1uService.port }}  # F1-U (GTP-U)
+    {{- end }}
+    {{- end }}
+
+    {{- if .Values.networkPolicy.egress.dnsTo }}
+    # Allow DNS resolution
+    - to:
+        {{- toYaml .Values.networkPolicy.egress.dnsTo | nindent 8 }}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    {{- else }}
+    # Allow DNS resolution. No destination is named, so this is port 53 to anywhere.
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    {{- end }}
+
+    {{- if .Values.networkPolicy.egress.monitoring.enabled }}
+    # Allow traffic to monitoring systems
+    - to:
+      {{- toYaml .Values.networkPolicy.egress.monitoring.to | nindent 6 }}
+      ports:
+        - protocol: TCP
+          port: 8086  # InfluxDB
+    {{- end }}
+
+    {{- if and (eq .Values.radio.mode "zmq") .Values.networkPolicy.ingress.simulatedUes.enabled }}
+    # Allow the DU's uplink ZeroMQ socket to connect to the UE's transmit socket
+    - to:
+      {{- toYaml .Values.networkPolicy.ingress.simulatedUes.from | nindent 6 }}
+    {{- end }}
+
+    {{- range .Values.networkPolicy.egress.custom }}
+    # Custom egress rule
+    - {{ toYaml . | nindent 6 }}
+    {{- end }}
+{{- end }}

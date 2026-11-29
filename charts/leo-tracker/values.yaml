@@ -1,0 +1,31 @@
+# The LEO tracker: a read-only web page that follows an NTN run's gNB and UE logs and draws the satellites, switches,
+# handovers and the UE. It runs OCUDU-RAN's scripts/leo_tracker.py, given at install:
+#
+#   helm install ntn-tracker charts/leo-tracker --set-file script=<OCUDU-RAN>/scripts/leo_tracker.py \
+#     --set gnbLogs={ntn/current/gnb.log} --set uePod=ntn-ue-0
+#
+# Each gNB must write its log under gnbLogDir on the node (its chart's persistence hostPath), and the tracker must
+# run on the same node as the gNBs and the UE (it reads their logs from the node).
+
+# -- leo_tracker.py itself (--set-file script=...)
+script: ""
+
+image:
+  repository: python
+  tag: "3.12-alpine"
+  pullPolicy: IfNotPresent
+
+# -- Node directory under which the gNBs write their logs (each gNB's persistence.hostPath.path is a directory in it)
+gnbLogDir: /var/lib/tossi-ran/logs
+# -- The gNB logs to follow, relative to gnbLogDir: one per satellite (gNB). The gNB chart puts each run in a dated
+# directory and links `current` to the newest.
+gnbLogs: ["ntn/current/gnb.log"]
+# -- The UE pod whose log the tracker follows (its nr-ue container's log under /var/log/pods)
+uePod: ntn-ue-0
+ueContainer: nr-ue
+# -- Port of the page on the node (hostPort)
+port: 8500
+# -- Extra leo_tracker.py arguments. There is no docker in the pod, so the LMF's fixes are not followed.
+extraArgs: ["--lmf", "none"]
+
+nodeSelector: {}

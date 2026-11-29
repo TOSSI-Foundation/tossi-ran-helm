@@ -1,0 +1,39 @@
+# The CU of this site's CU-DU stacks (split72-cu-du*, split72-fapi*): CU-CP and CU-UP on the node's network, N2/N3
+# bound to the node address facing the AMF (BIND, found by the deploy agent) and F1 to the DU. Site values: the
+# config below is the CU chart's default (charts/tossi-ran-cu values.yaml config); the AMF address, PLMN, TAC and
+# slice come from the core settings (core.*) at deploy.
+network:
+  hostNetwork: true
+config:
+  cu-config.yml: |-
+      cu_cp:
+        amf:
+          # The AMF's N2 address. 192.168.70.132 is the AMF of the OAI CN5G docker compose the
+          # TOSSI testbed uses; change it (or core.amfAddr) for any other core.
+          addr: 192.168.70.132
+          port: 38412
+          supported_tracking_areas:
+            - tac: 1
+              plmn_list:
+                - plmn: "00101"
+                  tai_slice_support_list:
+                    - sst: 1
+        inactivity_timer: 7200
+
+      cu_up:
+        f1u:
+          bind_port: 2151
+
+      # NGAP and RRC at info for attach events; the per-PDU layers at warning.
+      log:
+        filename: /var/log/tossi-ran/cu.log
+        all_level: warning
+        ngap_level: info
+        rrc_level: info
+        hex_max_size: 0
+
+      pcap:
+        ngap_enable: false
+        ngap_filename: /var/log/tossi-ran/cu_ngap.pcap
+        f1ap_enable: false
+        f1ap_filename: /var/log/tossi-ran/cu_f1ap.pcap

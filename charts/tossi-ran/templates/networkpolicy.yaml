@@ -1,0 +1,184 @@
+{{- if and .Values.networkPolicy.enabled (not .Values.network.hostNetwork) }}
+
+# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "tossi-ran.fullname" . }}
+  labels:
+    {{- include "tossi-ran.labels" . | nindent 4 }}
+  annotations:
+    description: "Network policy for gNB (only effective when hostNetwork: false)"
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "tossi-ran.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  
+  ingress:
+    {{- if .Values.networkPolicy.ingress.fiveGCore.enabled }}
+    # Allow traffic from 5G Core (N2/N3 interfaces)
+    - from:
+      {{- toYaml .Values.networkPolicy.ingress.fiveGCore.from | nindent 6 }}
+      ports:
+        - protocol: SCTP
+          port: 38412  # N2 interface (NGAP)
+        - protocol: UDP
+          port: 2152   # N3 interface (GTP-U)
+    {{- end }}
+    
+    {{- if and .Values.metricsService.enabled .Values.networkPolicy.ingress.monitoring.enabled }}
+    # Allow traffic from monitoring systems (Telegraf)
+    - from:
+      {{- toYaml .Values.networkPolicy.ingress.monitoring.from | nindent 6 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.metricsService.port }}
+    {{- end }}
+    
+    {{- if and .Values.o1.enable_ocudu_o1 .Values.networkPolicy.ingress.management.enabled }}
+    # Allow traffic from management systems (NETCONF/O1)
+    - from:
+      {{- toYaml .Values.networkPolicy.ingress.management.from | nindent 6 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.o1.o1Port | default 830 }}
+    {{- end }}
+    
+    {{- if .Values.networkPolicy.ingress.xn.enabled }}
+    {{- if .Values.ipsec.enabled }}
+    # With IPsec on, the peer may exchange nothing but the tunnel itself. The plaintext
+    # Xn ports are deliberately absent here: leaving them open would keep alive the
+    # exact path this feature exists to close.
+    - from:
+      {{- toYaml .Values.networkPolicy.ingress.xn.from | nindent 6 }}
+      {{- if eq .Values.ipsec.encapsulation "udp" }}
+      ports:
+        {{- if not .Values.ipsec.ikeOnNatTPortOnly }}
+        - protocol: UDP
+          port: 500   # IKE
+        {{- end }}
+        - protocol: UDP
+          port: 4500  # IKE, and ESP once either end is behind address translation
+      {{- else }}
+      # Native ESP is IP protocol 50, and a policy can only name TCP, UDP and SCTP, so
+      # this rule has to permit every protocol to the peer — including the plaintext
+      # ports. That is the cost of `native`, and why `udp` is the default.
+      {{- end }}
+    {{- else }}
+    # Allow traffic from an Xn peer (Xn-C and Xn-U)
+    - from:
+      {{- toYaml .Values.networkPolicy.ingress.xn.from | nindent 6 }}
+      ports:
+        - protocol: SCTP
+          port: 38422  # Xn-C (XnAP)
+        - protocol: UDP
+          port: {{ .Values.networkPolicy.ingress.xn.xnuPort }}  # Xn-U (GTP-U)
+    {{- end }}
+    {{- end }}
+
+    {{- $simUes := .Values.networkPolicy.ingress.simulatedUes }}
+    {{- if and (has .Values.radio.mode (list "rfsim" "zmq")) $simUes.enabled }}
+    # Allow simulated UEs to dial the radio port (rfsim server, or the downlink ZeroMQ socket)
+    - from:
+      {{- toYaml $simUes.from | nindent 6 }}
+      ports:
+        - protocol: TCP
+          port: {{ ternary .Values.radio.rfsim.port .Values.radio.zmq.txPort (eq .Values.radio.mode "rfsim") }}
+    {{- end }}
+
+    {{- range .Values.networkPolicy.ingress.custom }}
+    # Custom ingress rule
+    - {{ toYaml . | nindent 6 }}
+    {{- end }}
+  
+  egress:
+    {{- if .Values.networkPolicy.egress.fiveGCore.enabled }}
+    # Allow traffic to 5G Core (AMF/UPF)
+    - to:
+      {{- toYaml .Values.networkPolicy.egress.fiveGCore.to | nindent 6 }}
+      ports:
+        - protocol: SCTP
+          port: 38412  # AMF (N2)
+        - protocol: UDP
+          port: 2152   # UPF (N3/GTP-U)
+    {{- end }}
+    
+    {{- if .Values.networkPolicy.egress.xn.enabled }}
+    {{- if .Values.ipsec.enabled }}
+    # With IPsec on, the peer may exchange nothing but the tunnel itself. The plaintext
+    # Xn ports are deliberately absent here: leaving them open would keep alive the
+    # exact path this feature exists to close.
+    - to:
+      {{- toYaml .Values.networkPolicy.egress.xn.to | nindent 6 }}
+      {{- if eq .Values.ipsec.encapsulation "udp" }}
+      ports:
+        {{- if not .Values.ipsec.ikeOnNatTPortOnly }}
+        - protocol: UDP
+          port: 500   # IKE
+        {{- end }}
+        - protocol: UDP
+          port: 4500  # IKE, and ESP once either end is behind address translation
+      {{- else }}
+      # Native ESP is IP protocol 50, and a policy can only name TCP, UDP and SCTP, so
+      # this rule has to permit every protocol to the peer — including the plaintext
+      # ports. That is the cost of `native`, and why `udp` is the default.
+      {{- end }}
+    {{- else }}
+    # Allow traffic to an Xn peer (Xn-C and Xn-U)
+    - to:
+      {{- toYaml .Values.networkPolicy.egress.xn.to | nindent 6 }}
+      ports:
+        - protocol: SCTP
+          port: 38422  # Xn-C (XnAP)
+        - protocol: UDP
+          port: {{ .Values.networkPolicy.egress.xn.xnuPort }}  # Xn-U (GTP-U)
+    {{- end }}
+    {{- end }}
+
+    {{- if .Values.networkPolicy.egress.dnsTo }}
+    # Allow DNS resolution
+    - to:
+        {{- toYaml .Values.networkPolicy.egress.dnsTo | nindent 8 }}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    {{- else }}
+    # Allow DNS resolution. No destination is named, so this is port 53 to anywhere.
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    {{- end }}
+    
+    {{- if .Values.networkPolicy.egress.monitoring.enabled }}
+    # Allow traffic to monitoring systems
+    - to:
+      {{- toYaml .Values.networkPolicy.egress.monitoring.to | nindent 6 }}
+      ports:
+        - protocol: TCP
+          port: 8086  # InfluxDB
+        {{- if .Values.o1.enable_ocudu_o1 }}
+        - protocol: TCP
+          port: 8443  # VES Collector
+        {{- end }}
+    {{- end }}
+    
+    {{- if and (eq .Values.radio.mode "zmq") .Values.networkPolicy.ingress.simulatedUes.enabled }}
+    # Allow the gNB's uplink ZeroMQ socket to connect to the UE's transmit socket
+    - to:
+      {{- toYaml .Values.networkPolicy.ingress.simulatedUes.from | nindent 6 }}
+    {{- end }}
+
+    {{- range .Values.networkPolicy.egress.custom }}
+    # Custom egress rule
+    - {{ toYaml . | nindent 6 }}
+    {{- end }}
+{{- end }}

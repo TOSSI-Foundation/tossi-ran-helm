@@ -1,0 +1,125 @@
+    cu_cp:
+      amf:
+        addr: 192.168.70.132
+        port: 38412
+        bind_addr: 192.168.70.129
+        supported_tracking_areas:
+          - tac: 1
+            plmn_list:
+              - plmn: "00101"
+                # Network slicing configuration
+                tai_slice_support_list:
+                  - sst: 1
+    hal:
+      eal_args: "--lcores (0-1)@(0,2,4) -a 0000:51:11.0 --iova-mode=pa --log-level=pmd.net.iavf:8 --log-level=bus.pci:8"
+    expert_phy:
+      allow_request_on_empty_uplink_slot: true
+      max_proc_delay: 5
+    ru_ofh:
+      t1a_max_cp_dl: 429
+      t1a_min_cp_dl: 285
+      t1a_max_cp_ul: 429
+      t1a_min_cp_ul: 285
+      t1a_max_up: 196
+      t1a_min_up: 96
+      ta4_max: 180
+      ta4_min: 110
+      is_prach_cp_enabled: true
+      ignore_ecpri_payload_size: false
+      ignore_ecpri_seq_id: true
+      compr_method_ul: bfp
+      compr_bitwidth_ul: 9
+      compr_method_dl: bfp
+      compr_bitwidth_dl: 9
+      compr_method_prach: bfp
+      compr_bitwidth_prach: 9
+      enable_ul_static_compr_hdr: true
+      enable_dl_static_compr_hdr: true
+      iq_scaling: 5.0
+      cells:
+        - network_interface: 0000:51:11.0
+          ru_mac_addr: e8:c7:4f:1e:c7:4d
+          du_mac_addr: 00:11:22:33:44:77
+          #vlan_tag_cp: 564
+          #vlan_tag_up: 564
+          enable_promiscuous: true
+          prach_port_id: [4, 5, 6, 7]
+          dl_port_id: [0, 1, 2, 3]
+          ul_port_id: [0, 1, 2, 3]
+
+    cell_cfg:
+      dl_arfcn: 630048
+      band: 78
+      channel_bandwidth_MHz: 100
+      common_scs: 30
+      plmn: "00101"
+      tac: 1
+      pci: 1
+      nof_antennas_dl: 4
+      nof_antennas_ul: 4
+      ssb:
+        ssb_block_power_dbm: 0
+        offset_to_point_a: 252
+        k_ssb: 12
+      pdcch:
+        common:
+          coreset0_index: 11
+      prach:
+        prach_config_index: 159
+        prach_root_sequence_index: 1
+        zero_correlation_zone: 0
+        prach_frequency_start: 22
+        preamble_rx_target_pw: -80
+        preamble_trans_max: 200
+        ra_resp_window: 10
+
+      tdd_ul_dl_cfg:
+        dl_ul_tx_period: 5
+        nof_dl_slots: 3
+        nof_dl_symbols: 6
+        nof_ul_slots: 1
+        nof_ul_symbols: 4
+
+      pusch:
+        p0_nominal_with_grant: -96
+        msg3_delta_preamble: 2
+
+    expert_execution:
+      affinities:
+        main_pool_cpus: "1,3,5,7,9,11,13"
+        main_pool_pinning: "mask"
+      threads:
+        main_pool:
+          nof_threads: 7
+
+    log:
+      filename: gnb.log # /dev/stdout
+      all_level: debug
+      ofh_level: debug
+
+    pcap:
+      mac_enable: false
+      mac_filename: /tmp/gnb_mac.pcap
+      ngap_enable: false
+      ngap_filename: /tmp/gnb_ngap.pcap
+
+    metrics:
+      autostart_stdout_metrics: true
+      enable_json: true      # live KPIs for an external NMS
+      layers:                # per-layer telemetry
+        enable_sched: true
+        enable_sched_ue: true
+        enable_mac: true
+        enable_rlc: true
+        enable_du_low: true
+        enable_pdcp: true
+        enable_rrc: true
+        enable_ngap: true
+        enable_ru: true
+
+    # Unauthenticated control port: keep it on loopback, or put an authenticated proxy in front.
+    remote_control:
+      bind_addr: 127.0.0.1
+      enabled: true
+      port: 8001
+

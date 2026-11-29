@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "oai-nrue.fullname" . }}-entrypoint
+  labels:
+    {{- include "oai-nrue.labels" . | nindent 4 }}
+data:
+  entrypoint-nrue.sh: {{ .Files.Get "resources/entrypoint.sh" | quote }}
+  {{- with .Values.ueConfig }}
+  ue.conf: {{ . | quote }}
+  {{- end }}

@@ -1,0 +1,55 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    app.kubernetes.io/name: leo-tracker
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  replicas: 1
+  # it holds a host port: the old pod must go before the new one can start
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: leo-tracker
+        app.kubernetes.io/instance: {{ .Release.Name }}
+      annotations:
+        checksum/script: {{ .Values.script | sha256sum }}
+    spec:
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        # /work/ue.log: the UE pod's log without the kubelet's line prefix (ue_log.py)
+        - name: ue-log
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["python3", "-u", "/app/ue_log.py"]
+          volumeMounts:
+            - { name: script, mountPath: /app }
+            - { name: pods, mountPath: /var/log/pods, readOnly: true }
+            - { name: work, mountPath: /work }
+        - name: tracker
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["python3", "-u", "/app/leo_tracker.py",{{ range .Values.gnbLogs }} "/logs/{{ . }}",{{ end }} "--ue", "/work/ue.log", "--port", "{{ .Values.port }}"{{ range .Values.extraArgs }}, {{ . | quote }}{{ end }}]
+          ports:
+            - { name: http, containerPort: {{ .Values.port }}, hostPort: {{ .Values.port }} }
+          volumeMounts:
+            - { name: script, mountPath: /app }
+            - { name: gnb-logs, mountPath: /logs, readOnly: true }
+            - { name: work, mountPath: /work, readOnly: true }
+      volumes:
+        - name: script
+          configMap: { name: {{ .Release.Name }} }
+        - name: gnb-logs
+          hostPath: { path: {{ .Values.gnbLogDir }}, type: DirectoryOrCreate }
+        - name: pods
+          hostPath: { path: /var/log/pods, type: Directory }
+        - name: work
+          emptyDir: {}

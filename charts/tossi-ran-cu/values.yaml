@@ -1,0 +1,836 @@
+# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
+# -- Container image configuration
+image:
+  # -- Registry and account of the TOSSI-RAN images: one image per role and radio, named as in the
+  # TOSSI-RAN image sheet and published on Docker Hub
+  registry: docker.io/adityagairola23
+  # -- Image name or full repository. Empty: picked from the CU image, `tossi-ran-cu`.
+  # Set it to run another image (for example `localhost/tossi-ran`, the handover's one image for everything).
+  repository: ""
+  # -- Image pull policy. `Always`: the images are published with the `latest` tag
+  pullPolicy: Always
+  # -- Image tag. Always quote in values files.
+  tag: "latest"
+
+# -- Image pull secrets for private registries
+imagePullSecrets: []
+
+# -- Number of CU replicas
+# The CU is stateful and instances do not coordinate with each other — keep this
+# at 1 unless running several CUs behind the same Services has been validated.
+replicaCount: 1
+
+# -- Override the name of the chart
+nameOverride: ""
+
+# -- Override the full name of resources
+fullnameOverride: ""
+
+# -- ConfigMap name overrides
+# -- Merged over the CU config last (as in tossi-ran-du): a top-level key the config lacks is set as given, a map
+# both have is merged. The RAN deploy agent puts the E2 section here (e2: enable_cu_cp_e2, addrs, port, ...).
+configOverlay: {}
+
+configmap:
+  main: { nameOverride: "" }
+  entrypoint: { nameOverride: "" }
+
+# -- Service account configuration
+# The chart always creates a ServiceAccount for the CU pod, named after the
+# release, so the pod never runs as the namespace's default account. Nothing in
+# the pod (entrypoint.sh, the ocu binary) uses the Kubernetes API, so the token
+# is never mounted and no Role or RoleBinding is created.
+serviceAccount:
+  # -- Additional service account annotations, e.g. a cloud identity binding
+  # @default -- `{}` (no annotations)
+  annotations: {}
+
+# -- Pod Disruption Budget configuration
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 0
+  unhealthyPodEvictionPolicy: AlwaysAllow
+
+# -- Additional pod annotations
+podAnnotations: {}
+
+# -- Extra labels applied to the Deployment and Pod template
+extraLabels: {}
+
+# -- Deployment update strategy
+# OCUDU CU is stateful and normally should not run overlapping old/new pods.
+# Use RollingUpdate only when the runtime/config/storage behavior has been validated
+# for overlapping pods.
+deploymentStrategy:
+  type: Recreate
+
+# -- CU startup probe configuration
+# Holds off the liveness and readiness probes until ocu is running, so neither
+# needs padding on initialDelaySeconds and the pod reports Ready within one probe
+# period of the process appearing. Startup budget is
+# periodSeconds * failureThreshold (180s by default), which also covers O1 mode
+# where the entrypoint waits for the adapter-generated config first.
+startupProbe:
+  enabled: true
+  periodSeconds: 2
+  timeoutSeconds: 1
+  failureThreshold: 90
+
+# -- CU liveness probe configuration
+# initialDelaySeconds stays at 90 even though startupProbe already gates this
+# probe. It costs nothing while the startup probe is enabled, and it preserves
+# the original tolerance if someone disables it.
+livenessProbe:
+  enabled: true
+  initialDelaySeconds: 90
+  periodSeconds: 30
+  timeoutSeconds: 1
+  failureThreshold: 3
+  successThreshold: 1
+
+# -- CU readiness probe configuration
+# startupProbe gates this probe, so initialDelaySeconds is not needed. The
+# timeout and failureThreshold are deliberately not minimal: this is an exec
+# probe, and under node pressure spawning pgrep can exceed a 1s timeout. With a
+# single replica there is no second endpoint, so flapping readiness is a real
+# N2/N3/F1 outage rather than a cosmetic blip.
+readinessProbe:
+  enabled: true
+  initialDelaySeconds: 0
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 6
+  successThreshold: 1
+
+# -- Pod-level security context. Runs the container as a non-root user by default.
+# @default -- see below
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+
+# -- Init process command used as container PID 1.
+# Reaps zombie processes and forwards signals to the CU process.
+# @default -- `["/usr/bin/catatonit", "-g", "--"]`
+initCommand:
+  - /usr/bin/catatonit
+  - -g
+  - --
+
+# -- Container-level security context.
+# ocu needs SYS_NICE for the SCHED_FIFO priority of its threads. The image bakes
+# SYS_NICE and PERFMON into /usr/local/bin/ocu as permitted-only file
+# capabilities (setcap cap_sys_nice,cap_perfmon+p), and ocu starts with
+# whichever of them the container grants. Add PERFMON to read the RAPL power
+# metric.
+securityContext:
+  allowPrivilegeEscalation: true
+  privileged: false
+  capabilities:
+    drop: ["ALL"]
+    # The ocu binary's file capabilities (cap_sys_nice,cap_ipc_lock+ep, as in upstream's
+    # image): exec fails with EPERM unless the container is granted all of them.
+    add:
+      - SYS_NICE
+      - IPC_LOCK
+
+# -- Resource requests and limits. Required: requests and limits must each set cpu and memory.
+# The default 4Gi leaves room for the 2 GiB buffer pool OCUDU allocates at startup.
+resources:
+  limits:
+    cpu: 2
+    memory: 4Gi
+  requests:
+    cpu: 2
+    memory: 4Gi
+
+# -- Network configuration
+network:
+  # -- Enable host network mode
+  # false (default): Uses CNI network (NetworkPolicy supported)
+  # true: Uses host network namespace directly (NetworkPolicy NOT supported)
+  # @default -- `false`
+  hostNetwork: false
+  # -- Address N2 and N3 bind to, replacing the pod IP the entrypoint injects otherwise. With
+  # hostNetwork it names the node address that faces the core (192.168.70.129 for the OAI
+  # CN5G docker compose on the same node). F1 stays on the pod address, see f1.bindAddress.
+  bindAddress: ""
+
+# -- F1 to the DUs (tossi-ran-du).
+f1:
+  # -- Address F1-C and F1-U bind to (cu_cp.f1ap.bind_addrs, cu_up.f1u.socket[].bind_addr).
+  # Empty: the pod IP, which with hostNetwork is the node's address; a DU reaches it through
+  # the F1-C Service `<release>-tossi-ran-cu-f1c`. F1-U binds port 2151 (cu_up.f1u.bind_port),
+  # because N3 holds 2152 on the same pod IP; tossi-ran-du's config sends to it (f1u.peer_port).
+  bindAddress: ""
+  # -- UDP port of the DUs' F1-U, where the CU sends downlink (cu_up.f1u.peer_port) unless `config` sets one: tossi-ran-du
+  # binds this port (its f1.duPort), not 2152, which N3 holds on a host address both share.
+  duPort: 2153
+
+# -- Node selector for pod assignment
+# Prefer a capability label (e.g. a node labelled for real-time workloads) over
+# `kubernetes.io/hostname`: pinning to a single host means the pod cannot be
+# rescheduled when that node is drained.
+nodeSelector: {}
+
+# -- Tolerations for pod assignment
+tolerations: {}
+
+# -- Pod affinity configuration
+affinity: {}
+
+# -- Topology spread constraints for pod assignment
+topologySpreadConstraints: []
+
+# -- Priority class assigned to the pod
+# A high-priority class helps the CU get rescheduled ahead of best-effort
+# workloads after a node drain or under node pressure.
+priorityClassName: ""
+
+# -- Metrics service configuration
+# Exposes CU metrics endpoint for Telegraf collection
+metricsService:
+  # -- Enable metrics service
+  enabled: false
+
+  # -- Service type (ClusterIP, NodePort, or LoadBalancer)
+  # @default -- `ClusterIP`
+  type: ClusterIP
+
+  # -- LoadBalancer IP address (optional, when type is LoadBalancer)
+  # @default -- `""` (auto-assign)
+  loadBalancerIP: ""
+
+  # -- LoadBalancer class (optional, for clusters with multiple LB implementations)
+  # @default -- `""` (use default)
+  loadBalancerClass: ""
+
+  # -- External traffic policy (Cluster or Local)
+  # @default -- `Cluster`
+  externalTrafficPolicy: Cluster
+
+  # -- Session affinity (None or ClientIP)
+  # @default -- `None`
+  sessionAffinity: None
+
+  # -- NodePort (optional, only used when type is NodePort)
+  # @default -- `""` (auto-assign)
+  nodePort: ""
+
+  # -- Service port (must match the port in cu-config.yml)
+  port: 8001
+
+  # -- Target port (container port)
+  targetPort: 8001
+
+# -- Service for N2 interface (NGAP - SCTP:38412 to AMF)
+n2Service:
+  # -- Enable N2 service
+  enabled: true
+  # -- Service type (ClusterIP, NodePort, or LoadBalancer)
+  # @default -- `ClusterIP`
+  type: ClusterIP
+  # -- LoadBalancer IP address (optional)
+  loadBalancerIP: ""
+  # -- LoadBalancer class (optional)
+  loadBalancerClass: ""
+  # -- External traffic policy (Cluster or Local)
+  externalTrafficPolicy: Cluster
+  # -- Session affinity (None or ClientIP)
+  sessionAffinity: None
+  # -- Service port
+  port: 38412
+  # -- NodePort (optional, only used when type is NodePort)
+  nodePort: ""
+
+# -- Service for N3 interface (NGU/GTP-U - UDP:2152 to UPF)
+n3Service:
+  # -- Enable N3 service
+  enabled: true
+  # -- Service type (ClusterIP, NodePort, or LoadBalancer)
+  # @default -- `ClusterIP`
+  type: ClusterIP
+  # -- IP addresses routed to this Service by the surrounding network
+  externalIPs: []
+  # -- Address advertised by the CU to the core while it binds to the pod IP
+  advertisedAddress: ""
+  # -- LoadBalancer IP address (optional)
+  loadBalancerIP: ""
+  # -- LoadBalancer class (optional)
+  loadBalancerClass: ""
+  # -- External traffic policy (Cluster or Local)
+  externalTrafficPolicy: Cluster
+  # -- Session affinity (None or ClientIP)
+  sessionAffinity: None
+  # -- Service port
+  port: 2152
+  # -- NodePort (optional, only used when type is NodePort)
+  nodePort: ""
+
+# -- Service for F1-C interface (F1AP - SCTP:38472 to DU)
+f1cService:
+  # -- Enable F1-C service
+  enabled: true
+  # -- Service type (ClusterIP, NodePort, or LoadBalancer)
+  # @default -- `ClusterIP`
+  type: ClusterIP
+  # -- LoadBalancer IP address (optional)
+  loadBalancerIP: ""
+  # -- LoadBalancer class (optional)
+  loadBalancerClass: ""
+  # -- External traffic policy (Cluster or Local)
+  externalTrafficPolicy: Cluster
+  # -- Session affinity (None or ClientIP)
+  sessionAffinity: None
+  # -- Service port
+  port: 38472
+  # -- NodePort (optional, only used when type is NodePort)
+  nodePort: ""
+
+# -- Service for F1-U interface (GTP-U - UDP:2152→2151 to DU, hostNetwork=false only)
+# Maps external UDP:2152 to pod UDP:2151 so F1-U and NGU can coexist on the same pod IP.
+# Must match cu_up.f1u.bind_port in the config.
+f1uService:
+  # -- Enable F1-U service (only rendered when network.hostNetwork is false)
+  enabled: true
+  # -- Service type (ClusterIP, NodePort, or LoadBalancer)
+  # @default -- `ClusterIP`
+  type: ClusterIP
+  # -- LoadBalancer IP address (optional)
+  loadBalancerIP: ""
+  # -- LoadBalancer class (optional)
+  loadBalancerClass: ""
+  # -- External traffic policy (Cluster or Local)
+  externalTrafficPolicy: Cluster
+  # -- Session affinity (None or ClientIP)
+  sessionAffinity: None
+  # -- External port (what the DU connects to)
+  port: 2152
+  # -- Container target port (must match cu_up.f1u.bind_port in the config)
+  targetPort: 2151
+  # -- NodePort (optional, only used when type is NodePort)
+  nodePort: ""
+
+# -- NetworkPolicy configuration
+# Restricts network traffic to/from the CU pod for enhanced security
+# IMPORTANT: NetworkPolicy only works when network.hostNetwork is false
+# -- Core-facing settings applied to `config` at render time, so pointing the gNB at another
+# 5G core needs no copy of the whole config. Empty keeps the value in `config`. Each falls
+# back to `global.core.<key>`, which tossi-ran-rfsim-testbed shares with the UE chart.
+# When plmn/tac/sst/sd is set, cu_cp.amf.supported_tracking_areas is rebuilt to match the cell.
+core:
+  # -- AMF N2 address (cu_cp.amf.addr), an IP reachable from the gNB
+  amfAddr: ""
+  # -- PLMN, MCC+MNC, e.g. "00101" (cell_cfg.plmn); quote it
+  plmn: ""
+  # -- Tracking area code (cell_cfg.tac)
+  tac: ""
+  # -- Slice/service type of the single slice (cell_cfg.slicing)
+  sst: ""
+  # -- Slice differentiator as a decimal integer, e.g. 1 for 0x000001. Empty for none.
+  sd: ""
+
+# -- Overrides `log.all_level` in `config` (none, error, warning, info, debug), e.g. `info` to
+# debug a problem the way the TOSSI docs log. Per-layer levels set in `config` (ngap_level,
+# rrc_level) still apply. Empty keeps the config's value (warning).
+# @default -- `""`
+logLevel: ""
+
+networkPolicy:
+  # -- Enable NetworkPolicy
+  # Only effective when network.hostNetwork is false
+  # @default -- `false`
+  enabled: false
+
+  # -- Ingress rules (incoming traffic to CU)
+  ingress:
+    # -- Allow traffic from 5G core (N2/N3 interfaces)
+    fiveGCore:
+      # -- Enable 5G core ingress
+      # @default -- `true`
+      enabled: true
+      # -- Source selectors for 5G core traffic
+      from:
+        - ipBlock:
+            cidr: 10.0.0.0/8  # Adjust for your network CIDR
+
+    # -- Allow traffic from DU (F1-C/F1-U interfaces)
+    du:
+      # -- Enable DU ingress
+      # @default -- `true`
+      enabled: true
+      # -- Source selectors for DU traffic
+      # A pod selector names the peer by the labels the chart sets on it. A CIDR peer is
+      # not a reliable way to name a pod: some CNIs do not apply CIDR rules to addresses
+      # inside the cluster, and such a rule then silently matches nothing.
+      from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: tossi-ran-du
+
+    # -- Allow ingress from an Xn peer (Xn-C/XnAP, Xn-U/GTP-U).
+    # Off by default, because most deployments have no Xn peer and a rule for one that
+    # does not exist opens a port for nothing. The selectors name the charts that
+    # terminate Xn in the same namespace; a peer elsewhere needs its own selector.
+    xn:
+      enabled: false
+      # -- The UDP port Xn-U uses while IPsec is off, matching `xnu.bind_port` in the
+      # application config. Xn-C's port is fixed in the application, so it needs no key.
+      # With IPsec on neither is opened: the peer is allowed the tunnel and nothing else.
+      xnuPort: 2152
+      from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: tossi-ran
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: tossi-ran-cu
+    # -- Allow traffic from monitoring systems
+    monitoring:
+      # -- Enable monitoring ingress
+      # @default -- `true`
+      enabled: true
+      # -- Source selectors for monitoring traffic
+      from:
+        - namespaceSelector:
+            matchLabels:
+              name: monitoring
+        - podSelector:
+            matchLabels:
+              app: telegraf
+
+    # -- Custom ingress rules
+    # @default -- `[]`
+    custom: []
+
+  # -- Egress rules (outgoing traffic from CU)
+  egress:
+    # -- Allow traffic to 5G core (N2/N3)
+    fiveGCore:
+      # -- Enable 5G core egress
+      # @default -- `true`
+      enabled: true
+      # -- Destination selectors for 5G core traffic
+      to:
+        - ipBlock:
+            cidr: 10.0.0.0/8  # Adjust for your network CIDR
+
+    # -- Allow traffic to DU (F1-C/F1-U)
+    du:
+      # -- Enable DU egress
+      # @default -- `true`
+      enabled: true
+      # -- Destination selectors for DU traffic
+      # A pod selector names the peer by the labels the chart sets on it. A CIDR peer is
+      # not a reliable way to name a pod: some CNIs do not apply CIDR rules to addresses
+      # inside the cluster, and such a rule then silently matches nothing.
+      to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: tossi-ran-du
+
+    # -- Allow egress to an Xn peer (Xn-C/XnAP, Xn-U/GTP-U).
+    # Off by default, because most deployments have no Xn peer and a rule for one that
+    # does not exist opens a port for nothing. The selectors name the charts that
+    # terminate Xn in the same namespace; a peer elsewhere needs its own selector.
+    xn:
+      enabled: false
+      # -- The UDP port Xn-U uses while IPsec is off, matching `xnu.bind_port` in the
+      # application config. Xn-C's port is fixed in the application, so it needs no key.
+      # With IPsec on neither is opened: the peer is allowed the tunnel and nothing else.
+      xnuPort: 2152
+      to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: tossi-ran
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: tossi-ran-cu
+    # -- Where the cluster DNS lives.
+    # The default names the cluster DNS pods. That is the narrow answer, and it works on a
+    # CNI that translates a service address before it applies policy. Some CNIs apply
+    # policy to the service address itself; there this rule matches nothing, every name
+    # lookup fails, and anything that resolves a name at startup never starts. Set it to
+    # `[]` to allow port 53 to any destination instead: wider on destinations, still only
+    # port 53.
+    # @default -- the cluster DNS pods
+    dnsTo:
+      - namespaceSelector: {}
+        podSelector:
+          matchLabels:
+            k8s-app: kube-dns
+
+    # -- Allow traffic to monitoring systems
+    monitoring:
+      # -- Enable monitoring egress
+      # @default -- `true`
+      enabled: true
+      # -- Destination selectors for monitoring traffic
+      to:
+        - namespaceSelector:
+            matchLabels:
+              name: monitoring
+        - podSelector:
+            matchLabels:
+              app: influxdb
+
+    # -- Custom egress rules
+    # @default -- `[]`
+    custom: []
+
+# -- IPsec protection for the F1 interfaces.
+# Adds a strongSwan sidecar to this pod. The pod becomes its own IPsec endpoint: one
+# daemon, one IKE association, and one child association per protected interface. Every
+# pod has its own network namespace, so two pods on the same node are still two separate
+# endpoints and the traffic between them is still encrypted.
+#
+# The application is not modified and never sees the private key. It binds to the
+# protected addresses listed under `connections`, and that is what sends its traffic
+# through the tunnel.
+ipsec:
+  # -- Enable the IPsec sidecar.
+  # Requires Kubernetes 1.29 or newer, `network.hostNetwork: false`, and a node whose
+  # kernel provides XFRM interfaces and ESP.
+  # @default -- `false`
+  enabled: false
+
+  image:
+    # -- Container image repository
+    repository: registry.gitlab.com/ocudu/ocudu_elements/ocudu_helm/ipsec-sidecar
+    # -- Image tag, `<strongSwan version>_<image version>`
+    tag: "6.0.4_1.0.0"
+    # -- Image pull policy
+    pullPolicy: IfNotPresent
+
+  # -- Secret holding this pod's identity: `tls.crt`, `tls.key` and `ca.crt`.
+  # Bring your own, or have `certManager` below issue it. It is mounted read-only into the
+  # sidecar and nowhere else.
+  certSecret: ""
+
+  certManager:
+    # -- Issue `certSecret` with cert-manager instead of bringing your own.
+    # Off by default. It renders a `Certificate`, so the cert-manager custom resource
+    # definitions have to be installed on the cluster first. The secret cert-manager
+    # writes holds `tls.crt`, `tls.key` and `ca.crt`, which is what the sidecar reads.
+    # The sidecar reads them once, at start: a renewal replaces the secret but does not
+    # restart the daemon, so restart the pod to pick a renewed certificate up.
+    # @default -- `false`
+    enabled: false
+
+    issuerRef:
+      # -- Issuer to sign with. Required when `certManager.enabled` is true.
+      name: ""
+      # -- `Issuer` for one namespace, or `ClusterIssuer` for the whole cluster
+      kind: Issuer
+      # -- API group of the issuer
+      group: cert-manager.io
+
+    # -- How long an issued certificate is valid for
+    duration: 2160h
+    # -- How long before expiry it is renewed
+    renewBefore: 360h
+
+    privateKey:
+      # -- Key algorithm. The default matches the elliptic-curve group in `ike.proposal`.
+      algorithm: ECDSA
+      # -- Key size
+      size: 256
+      # -- Whether a renewal also makes a new private key
+      rotationPolicy: Always
+
+    # -- Subject alternative names to request.
+    # The default asks for `localId`, which is the identity the peer checks, and is right
+    # whenever that identity is a name. Where it is not — a distinguished name or an email
+    # address — leave this empty and put the matching field in `extraSpec` instead.
+    # @default -- `[localId]`
+    dnsNames: []
+
+    # -- Extra fields merged into the `Certificate` spec, for anything the keys above do
+    # not name, such as `subject`, `emailAddresses` or `ipAddresses`.
+    extraSpec: {}
+
+  # -- IKE identity this pod presents. It must match a subject or subject alternative
+  # name of `tls.crt` in `certSecret`.
+  localId: ""
+
+  # -- The peers this pod builds an IKE association with, keyed by a name you choose.
+  # One association per peer, each carrying the connections that name it. Required when
+  # `enabled` is true. For example:
+  #
+  #   peers:
+  #     du:
+  #       id: du.tossi-ran.example
+  #       address: ""
+  #
+  # `id` is the identity the peer must present, and the connection is refused if it
+  # presents anything else. `address` is the peer's outer endpoint: set it and this side
+  # starts the connection, leave it empty and this side waits for the peer, which is what
+  # a side with no stable peer address should do. Use a headless service name, never a
+  # cluster IP service: a cluster IP forwards only the ports it declares and rewrites
+  # addresses, which breaks address detection.
+  # @default -- `{}`
+  peers: {}
+
+  # -- How ESP is carried: `udp` (ESP inside UDP port 4500) or `native` (IP protocol 50).
+  # `udp` is the default because every CNI carries UDP, and because a NetworkPolicy cannot
+  # name IP protocol 50. With `native` the policy has to allow every protocol to the peer,
+  # which re-opens the plaintext path this feature exists to close.
+  # @default -- `udp`
+  encapsulation: udp
+
+  # -- The address range the protected addresses are taken from.
+  # The sidecar installs a route that refuses this whole range before any tunnel exists,
+  # so a protected address is never reachable by another path, not even for a moment.
+  protectedSupernet: 100.64.0.0/16
+
+  # -- Move IKE off the privileged port so the sidecar can drop `NET_BIND_SERVICE`.
+  # With this on, IKE is carried on UDP 4500 only and UDP 500 is never bound, so the
+  # capability that exists to bind a privileged port is not needed. **Both ends have to
+  # agree**: a peer still expecting UDP 500 will not connect.
+  # @default -- `false`
+  ikeOnNatTPortOnly: false
+
+  # -- Allow F1-U to stay on the core's GTP-U port while IPsec is on.
+  # The policy has to let the application reach the core on UDP 2152 for N3, and that rule
+  # names a port, not a peer. If F1-U uses the same port, that one rule also permits
+  # plaintext F1-U to the peer's pod address. Moving F1-U to any other port closes it.
+  # Set this to true only where there is no core to reach.
+  # @default -- `false`
+  allowF1uOnCorePort: false
+
+  # -- Allow Xn-U to stay on the core's GTP-U port while IPsec is on.
+  # The same rule as `allowF1uOnCorePort`, for the other user-plane interface that shares
+  # the core's port. Xn-U defaults to UDP 2152 in the application and its port is
+  # configurable, so move it rather than open this.
+  # @default -- `false`
+  allowXnuOnCorePort: false
+
+  credentialReload:
+    # -- Pick up a renewed certificate without a pod restart.
+    # The sidecar watches the mounted secret. When it changes it loads the new credentials
+    # and closes the IKE association, so the next traffic authenticates with the new
+    # certificate. The child policies stay installed throughout, so protected traffic is
+    # encrypted or dropped while the association is rebuilt, never sent in clear.
+    # @default -- `true`
+    enabled: true
+    # -- How often the mounted secret is checked, in seconds.
+    intervalSeconds: 60
+
+  # -- The interfaces to protect: one child association each, carried by the peer it
+  # names. Required when `enabled` is true. For example:
+  #
+  #   connections:
+  #     f1c:
+  #       peer: du
+  #       protocol: sctp
+  #       local: 100.64.10.1
+  #       remote: 100.64.10.2
+  #     f1u:
+  #       peer: du
+  #       protocol: udp
+  #       local: 100.64.30.1
+  #       remote: 100.64.30.2
+  #       espProposal: aes256gcm16-ecp256-esn-noesn
+  #
+  # `peer` is a key from `peers`. It may be left out while there is exactly one peer, and
+  # is required as soon as there is a second.
+  # `protocol` narrows the tunnel to what that interface actually speaks: `sctp` for F1-C
+  # and E1, `udp` for F1-U. Traffic between the two protected addresses that is not that
+  # protocol then matches no policy, so it is dropped rather than encrypted and delivered.
+  # Leave it out to admit any protocol, which also admits ICMP and so path-MTU discovery.
+  # `ifName` and `ifId` are both derived from the connection name and are only worth setting
+  # where a specific value is required. `ifId` is a local number: nothing about it is
+  # negotiated or sent, so the two ends need not agree on it.
+  # `local` is the address this pod binds to, `remote` is the peer's. Both have to appear
+  # in the application config, and the chart refuses to render if they do not.
+  # @default -- `{}`
+  connections: {}
+
+  # -- Carry N2 in a tunnel too, to a core-side peer (the AMF) that terminates IKEv2.
+  # Add the AMF as a peer with a connection for N2, and point `cu_cp.amf.addrs` and
+  # `cu_cp.amf.bind_addrs` at its protected addresses. The `amf` and `extra_amfs` sections
+  # are then checked like F1-C, the entrypoint stops binding N2 to the pod address, and the
+  # policy allows the core the tunnel instead of plaintext SCTP 38412.
+  # @default -- `false`
+  protectN2: false
+
+  # -- Carry N3 in a tunnel too, to a core-side peer (the UPF) that terminates IKEv2.
+  # Add the UPF as a peer with a connection for N3, and point `cu_up.ngu.socket[].bind_addr`
+  # at its protected address. The `ngu` section is then checked like F1-U, the entrypoint
+  # stops binding N3 to the pod address, and the policy allows the core the tunnel instead
+  # of plaintext UDP 2152. The UPF has to advertise its protected address, so that is where
+  # the SMF sends this side's uplink.
+  # @default -- `false`
+  protectN3: false
+
+  ike:
+    # -- IKE proposal. Exactly one, so there is nothing to fall back to.
+    proposal: aes256gcm16-prfsha384-ecp256
+    # -- Default ESP proposal. A connection may override it with `espProposal`.
+    espProposal: aes256gcm16-ecp256
+    # -- How far out of order a packet may arrive and still be accepted, in packets.
+    # 32 is the widest the kernel can manage without extended sequence numbers, and it is
+    # what the daemon would have used anyway — set here so the width is a number this chart
+    # chose rather than one it inherited. A wider window needs `esn` in `espProposal`, and
+    # the chart refuses to render a wider one without it, because the kernel would silently
+    # fall back to a window of 1.
+    # **0 switches replay protection off entirely**, and that is refused too.
+    replayWindow: 32
+    # -- How long to wait before resending an unanswered IKE message, in seconds.
+    # This pair, not `dpdDelay`, decides how fast a peer that has stopped answering is
+    # given up on. The daemon's defaults retry for about 165 seconds, and for all of that
+    # time this side keeps encrypting into an association the peer no longer has.
+    retransmitTimeout: 2
+    # -- How many times an unanswered IKE message is resent before the peer is given up on.
+    retransmitTries: 3
+    # -- How often the peer is checked
+    dpdDelay: 10s
+    # -- How long an unanswered peer is tolerated
+    dpdTimeout: 30s
+    # -- How often the IKE association is rekeyed
+    rekeyTime: 4h
+
+  # -- Render even when `networkPolicy.enabled` is false.
+  # Without a policy the application can still address the peer's pod address directly and
+  # send in clear. Set this true only where unprotected traffic is blocked some other way.
+  # @default -- `false`
+  allowWithoutNetworkPolicy: false
+
+  startupProbe:
+    # -- Hold the application container until the sidecar is set up.
+    # The sidecar starts before the application and the application does not start until
+    # this passes, so this is what stops the application racing a daemon that is still
+    # loading. It checks that the daemon accepted every child it was given and that every
+    # tunnel interface exists and carries its address — **not** that a tunnel is up, which
+    # a side waiting to be dialled cannot satisfy. A failing startup probe restarts the
+    # container, so a stricter check here would turn a slow peer into a crash loop.
+    # @default -- `true`
+    enabled: true
+    initialDelaySeconds: 2
+    periodSeconds: 3
+    timeoutSeconds: 5
+    # 30 tries at 3 seconds gives the daemon 90 seconds to load before the container is
+    # restarted. Loading normally takes a second or two.
+    failureThreshold: 30
+    successThreshold: 1
+
+  readinessProbe:
+    # -- Enable the sidecar readiness probe.
+    # Ready means every protected interface is protected by the kernel — an installed
+    # association, or an installed policy for one that has no traffic yet. An interface
+    # that has never carried a packet is still protected, so it counts as ready.
+    # Off by default, because a side that waits for its peer has neither until the peer
+    # connects, and a probe there would hold the pod unready waiting for something that
+    # cannot have happened yet. Safe to turn on for the side that starts the connection.
+    # Traffic is protected either way: the probe reports, it does not enforce.
+    # @default -- `false`
+    enabled: false
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+    successThreshold: 1
+
+  # -- Daemon log level: 0 silent, 1 negotiation, 2 more detail, 4 very verbose.
+  # Raise it to follow a negotiation that is not completing; 4 prints key material
+  # references and is not for a running deployment.
+  logLevel: 1
+
+  # -- Annotations for the headless service that publishes this pod's outer address.
+  serviceAnnotations: {}
+
+  # -- Resources for the sidecar.
+  # On a node whose kubelet runs the `static` CPU manager policy, set requests equal to
+  # limits here. A container is given exclusive CPUs only while the whole pod is
+  # Guaranteed, and that needs every container — the sidecar included — to match. Leave
+  # them unequal there and adding the sidecar drops the pod to Burstable, taking the
+  # application container's pinning with it.
+  resources: {}
+
+  # -- Security context for the sidecar.
+  # It runs as uid 0 on purpose. Kubernetes does not fill the ambient capability set, so a
+  # non-root sidecar would need file capabilities on `ip`, `swanctl` and the daemon, plus
+  # `allowPrivilegeEscalation: true` — that is strictly worse than uid 0 with escalation
+  # switched off. The application container is untouched and gains nothing.
+  securityContext:
+    runAsUser: 0
+    runAsNonRoot: false
+    privileged: false
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+      add:
+        - NET_ADMIN
+        - NET_BIND_SERVICE
+    seccompProfile:
+      type: RuntimeDefault
+
+# -- Persistent storage configuration
+# Disabled by default: logs go to an `emptyDir`, which keeps the pod reschedulable
+# onto any node. Enable it to keep logs across pod restarts.
+persistence:
+  enabled: false
+  # -- Storage type: "pvc" or "hostPath"
+  # `hostPath` ties the pod's logs to one node — the pod can then only be
+  # rescheduled there, and a node-bound StorageClass (e.g. local-path) has the
+  # same effect. Prefer a network-backed StorageClass for a drainable pod, and
+  # treat hostPath as a local-debugging option.
+  type: pvc
+  pvc:
+    storageClassName: ""
+    accessMode: ReadWriteOnce
+    size: 10Gi
+  hostPath:
+    path: "/mnt/debugging-logs"
+    type: DirectoryOrCreate
+  mountPath: "/var/log/tossi-ran"
+  preserveOldLogs: false
+
+# -- CU configuration file
+# -- CU configuration file
+# The whole config is one YAML text. Default: the CU side of the gNB chart's TOSSI rfsim config
+# (AMF 192.168.70.132 of the OAI CN5G docker compose, PLMN 00101, TAC 1, SST 1), which matches
+# every DU values file of tossi-ran-du:
+#   - N2/N3 bind addresses: the pod IP, or network.bindAddress, injected by the entrypoint;
+#   - F1 bind addresses: the pod IP, or f1.bindAddress, injected by the entrypoint;
+#   - F1-U on port 2151, as N3 holds 2152 on the same address.
+# core.* values override the AMF address and the tracking area.
+config:
+  # -- Main CU configuration file
+  # @default -- See values.yaml
+  cu-config.yml: |-
+    cu_cp:
+      amf:
+        # The AMF's N2 address. 192.168.70.132 is the AMF of the OAI CN5G docker compose the
+        # TOSSI testbed uses; change it (or core.amfAddr) for any other core.
+        addr: 192.168.70.132
+        port: 38412
+        supported_tracking_areas:
+          - tac: 1
+            plmn_list:
+              - plmn: "00101"
+                tai_slice_support_list:
+                  - sst: 1
+      inactivity_timer: 7200
+
+    cu_up:
+      f1u:
+        bind_port: 2151
+
+    # NGAP and RRC at info for attach events; the per-PDU layers at warning.
+    log:
+      filename: /var/log/tossi-ran/cu.log
+      all_level: warning
+      ngap_level: info
+      rrc_level: info
+      hex_max_size: 0
+
+    pcap:
+      ngap_enable: false
+      ngap_filename: /var/log/tossi-ran/cu_ngap.pcap
+      f1ap_enable: false
+      f1ap_filename: /var/log/tossi-ran/cu_f1ap.pcap

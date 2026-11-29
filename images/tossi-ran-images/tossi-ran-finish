@@ -1,0 +1,23 @@
+#!/bin/sh
+# tossi-ran-finish <binary> [<example config>]: the last step of every image. Gives the binary its file
+# capabilities (the charts run it as a non-root uid, and Kubernetes' capabilities.add only fills the bounding set),
+# checks that every library it needs is in the image, and makes the example config its default config.
+set -eu
+bin=/usr/local/bin/$1
+case $1 in
+ocu) caps=cap_sys_nice,cap_ipc_lock+ep ;;
+*) caps=cap_sys_nice,cap_ipc_lock,cap_perfmon+ep ;;
+esac
+ldconfig
+setcap "$caps" "$bin"
+getcap "$bin"
+# libcuda.so.1 belongs to the host's NVIDIA driver: the NVIDIA container toolkit mounts it into the pod
+missing=$(ldd "$bin" | grep "not found" | grep -v "libcuda\.so" || true)
+if [ -n "$missing" ]; then
+    echo "$bin: missing libraries:" >&2
+    echo "$missing" >&2
+    exit 1
+fi
+if [ -n "${2:-}" ]; then
+    cp "/etc/tossi-ran/configs/$2" /etc/tossi-ran/config.yml
+fi

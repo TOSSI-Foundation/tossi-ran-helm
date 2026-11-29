@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "tossi-ptp.name" . }}
+  labels: {app.kubernetes.io/name: tossi-ptp, app.kubernetes.io/instance: {{ .Release.Name }}}
+spec:
+  replicas: 1
+  # never two ptp4l on one port, not even for the seconds of an update
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: tossi-ptp, app.kubernetes.io/instance: {{ .Release.Name }}}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      nodeSelector: {kubernetes.io/hostname: {{ .Values.node | quote }}}
+      tolerations: [{operator: Exists}]
+      hostNetwork: true
+      # host PIDs: the deploy agent's check asks this ptp4l over its socket (pmc), through /proc/<pid>/root
+      hostPID: true
+      dnsPolicy: ClusterFirstWithHostNet
+      automountServiceAccountToken: false
+      volumes:
+        - {name: config, configMap: {name: {{ include "tossi-ptp.name" . }}}}
+        - {name: run, emptyDir: {}}
+      containers:
+        - name: ptp4l
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [ptp4l, -i, {{ .Values.interface | quote }}, -f, /etc/ptp/ptp4l.conf, -m]
+          securityContext: {privileged: true}
+          volumeMounts:
+            - {name: config, mountPath: /etc/ptp}
+            - {name: run, mountPath: /var/run}
+          resources: {requests: {cpu: 50m, memory: 32Mi}}
+{{- if .Values.phc2sys.enabled }}
+        - name: phc2sys
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [sh, -c]
+          args:
+            - exec phc2sys {{ .Values.phc2sys.args | default (printf "-s %s -c CLOCK_REALTIME -w -n %s -R 8" .Values.interface (include "tossi-ptp.domain" .)) }} -m
+          securityContext: {privileged: true}
+          volumeMounts:
+            - {name: run, mountPath: /var/run}
+          resources: {requests: {cpu: 20m, memory: 16Mi}}
+{{- end }}

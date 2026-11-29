@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
+apiVersion: v2
+name: tossi-ran-du
+description: TOSSI RAN DU (odu) with a selectable radio - rfsimulator or ZeroMQ (simulated UEs), split 8 (USRP over UHD) or split 7.2x (O-RAN fronthaul to an O-RU or ru_emulator) - connected to a tossi-ran-cu over F1
+kubeVersion: ">= 1.24.0-0"
+icon: https://gitlab.com/ocudu/ocudu_elements/ocudu_helm/-/raw/main/docs/logo.png
+home: https://tossi.org/docs/ran-integration/rfsim-testbed/
+sources:
+- https://github.com/TOSSI-Foundation/OCUDU-RAN
+- https://gitlab.com/ocudu/ocudu_elements/ocudu_helm
+- https://gitlab.com/ocudu/ocudu
+keywords:
+- tossi-ran
+- tossi
+- 5g
+- ran
+- oran
+- du
+- f1
+- split-7.2
+- split-8
+- usrp
+- rfsimulator
+- zmq
+annotations:
+  artifacthub.io/category: networking
+  artifacthub.io/license: BSD-3-Clause-Open-MPI
+  artifacthub.io/operator: "false"
+  artifacthub.io/prerelease: "true"
+  ocudu.io/upstream-chart: "ocudu-du 1.14.0 (ocudu_helm 1e934ea)"
+type: application
+version: 0.1.0
+appVersion: "dev_26_10-0fc9ea0"

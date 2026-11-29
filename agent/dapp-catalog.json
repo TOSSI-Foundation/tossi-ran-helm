@@ -1,0 +1,184 @@
+{
+ "packages": [
+  {
+   "stem": "ref_scheduler_cpu",
+   "package_id": "8f0d0001-4f9c-4e31-8c00-000000000006",
+   "name": "org.ocudu.reference.scheduler.cpu",
+   "vendor": "OCUDU reference",
+   "version": "v1",
+   "artifact": "ref_scheduler_cpu.so",
+   "manifest": "ref_scheduler_cpu.manifest.json",
+   "sbom": "ref_scheduler_cpu.spdx.json",
+   "sha256": "c1747529e0ac9c06f297bf73b7f8e2accbddefefa07b0ecce1be3caf3605aa9c",
+   "bytes": 97824,
+   "placements": [
+    "in_process"
+   ],
+   "backends": [
+    "cpu"
+   ],
+   "class": "B",
+   "interfaces": [
+    {
+     "id": 65542,
+     "hex": "0x00010006",
+     "class": "B",
+     "capabilities": 0
+    }
+   ],
+   "status": "tested",
+   "note": "Class B reference scheduler: ships as a pass-through (every stage off); its stages (rank, MCS, OLLA, packing, TPC, PRB avoidance) are set live. About 2 us per slot call",
+   "source": "reference"
+  },
+  {
+   "stem": "ref_spectrum_cpu",
+   "package_id": "8f0d0001-4f9c-4e31-8c00-000000000001",
+   "name": "org.ocudu.reference.spectrum.cpu",
+   "vendor": "OCUDU reference",
+   "version": "v1",
+   "artifact": "ref_spectrum_cpu.so",
+   "manifest": "ref_spectrum_cpu.manifest.json",
+   "sbom": "ref_spectrum_cpu.spdx.json",
+   "sha256": "4caf8a1da85ed7a15ae38a205719599aa4f5cfc02b3f5d0bbe7cc3f91e11ff5c",
+   "bytes": 53480,
+   "placements": [
+    "in_process"
+   ],
+   "backends": [
+    "cpu"
+   ],
+   "class": "C",
+   "interfaces": [
+    {
+     "id": 65537,
+     "hex": "0x00010001",
+     "class": "C",
+     "capabilities": 7
+    }
+   ],
+   "status": "tested",
+   "note": "Class C UL spectrum, in the DU process: the spectrum authority (interference map, quiet periods). One spectrum authority per DU",
+   "source": "reference"
+  },
+  {
+   "stem": "ref_srs_isac_cpu",
+   "package_id": "8f0d0001-4f9c-4e31-8c00-000000000002",
+   "name": "org.ocudu.reference.srs-isac.cpu",
+   "vendor": "OCUDU reference",
+   "version": "v1",
+   "artifact": "ref_srs_isac_cpu.so",
+   "manifest": "ref_srs_isac_cpu.manifest.json",
+   "sbom": "ref_srs_isac_cpu.spdx.json",
+   "sha256": "6a92ca67e0570da6af05cf624bef18dd4573859bc787af980b79edd85f897c33",
+   "bytes": 42960,
+   "placements": [
+    "in_process"
+   ],
+   "backends": [
+    "cpu"
+   ],
+   "class": "C",
+   "interfaces": [
+    {
+     "id": 65538,
+     "hex": "0x00010002",
+     "class": "C",
+     "capabilities": 0
+    }
+   ],
+   "status": "tested",
+   "note": "Class C SRS-ISAC, in the DU process: needs periodic SRS (cell_cfg.srs)",
+   "source": "reference"
+  },
+  {
+   "stem": "ref_srs_isacd_cpu",
+   "package_id": "8f0d0001-4f9c-4e31-8c00-000000000102",
+   "name": "org.ocudu.reference.srs-isac.process.cpu",
+   "vendor": "OCUDU reference",
+   "version": "v1",
+   "artifact": "ref_srs_isacd_cpu",
+   "manifest": "ref_srs_isacd_cpu.manifest.json",
+   "sbom": "ref_srs_isacd_cpu.spdx.json",
+   "sha256": "3c597547785cde6776ce1b8e7be536f2bab964142602c412b7eac17a9ce12f66",
+   "bytes": 126960,
+   "placements": [
+    "out_of_process"
+   ],
+   "backends": [
+    "cpu"
+   ],
+   "class": "C",
+   "interfaces": [
+    {
+     "id": 65538,
+     "hex": "0x00010002",
+     "class": "C",
+     "capabilities": 0
+    }
+   ],
+   "status": "tested",
+   "note": "Class C SRS-ISAC as a separate process the DU supervises (shared-memory ring); survives a worker kill. Needs periodic SRS",
+   "source": "reference"
+  },
+  {
+   "stem": "ref_spectrum_observerd_cpu",
+   "package_id": "8f0d0001-4f9c-4e31-8c00-000000000103",
+   "name": "org.ocudu.reference.spectrum-observer.process.cpu",
+   "vendor": "OCUDU reference",
+   "version": "v1",
+   "artifact": "ref_spectrum_observerd_cpu",
+   "manifest": "ref_spectrum_observerd_cpu.manifest.json",
+   "sbom": "ref_spectrum_observerd_cpu.spdx.json",
+   "sha256": "f41c2cc2e58894ec34b8900ae2b7525e1da2af2ecf4aae9fd0baa65bd6805059",
+   "bytes": 126960,
+   "placements": [
+    "out_of_process"
+   ],
+   "backends": [
+    "cpu"
+   ],
+   "class": "C",
+   "interfaces": [
+    {
+     "id": 65537,
+     "hex": "0x00010001",
+     "class": "C",
+     "capabilities": 0
+    }
+   ],
+   "status": "untested",
+   "note": "Class C UL spectrum observer as a separate process: no authority, may run beside ref_spectrum_cpu",
+   "source": "reference"
+  },
+  {
+   "stem": "ref_srs_channel_estimator_cpu",
+   "package_id": "8f0d0001-4f9c-4e31-8c00-000000000007",
+   "name": "org.ocudu.reference.srs-channel-estimator.cpu",
+   "vendor": "OCUDU reference",
+   "version": "v1",
+   "artifact": "ref_srs_channel_estimator_cpu.so",
+   "manifest": "ref_srs_channel_estimator_cpu.manifest.json",
+   "sbom": "ref_srs_channel_estimator_cpu.spdx.json",
+   "sha256": "4292a25f8787a4b9bc484d14b9295c37a275172a967177d3101b85285882b338",
+   "bytes": 56816,
+   "placements": [
+    "in_process"
+   ],
+   "backends": [
+    "cpu"
+   ],
+   "class": "A",
+   "interfaces": [
+    {
+     "id": 65543,
+     "hex": "0x00010007",
+     "class": "A",
+     "capabilities": 0
+    }
+   ],
+   "status": "untested",
+   "note": "SRS channel estimator, in the DU process",
+   "source": "reference"
+  }
+ ]
+}

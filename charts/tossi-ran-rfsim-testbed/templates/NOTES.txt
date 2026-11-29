@@ -1,0 +1,28 @@
+rfsim testbed {{ .Release.Name }} deployed to namespace {{ .Release.Namespace }}.
+
+{{- if .Values.cu.enabled }}
+  CU  : deployment/{{ .Release.Name }}-cu (ocu), F1-C Service {{ .Release.Name }}-cu-f1c
+{{- end }}
+{{- if .Values.du.enabled }}
+  DU  : deployment/{{ .Release.Name }}-du (odu), rfsim server Service {{ .Release.Name }}-du-rfsim:{{ dig "radio" "rfsim" "port" 4043 .Values.du }}
+{{- end }}
+{{- if .Values.gnb.enabled }}
+  gNB : deployment/{{ .Release.Name }}-gnb, rfsim server Service {{ .Release.Name }}-gnb-rfsim:{{ dig "radio" "rfsim" "port" 4043 .Values.gnb }}
+{{- end }}
+{{- if .Values.ue.enabled }}
+  UEs : statefulset/{{ .Release.Name }}-ue, {{ .Values.ue.replicaCount }} replica(s), one UE per pod
+{{- end }}
+
+The core is external: the gNB dials the AMF set in gnb.config (cu_cp.amf.addr), and the
+UE subscribers must be provisioned there.
+
+Check:
+  kubectl -n {{ .Release.Namespace }} logs deploy/{{ .Release.Name }}-{{ ternary "cu" "gnb" .Values.cu.enabled }} | grep -iE "N2|amf|error"
+{{- if .Values.du.enabled }}
+  kubectl -n {{ .Release.Namespace }} logs deploy/{{ .Release.Name }}-du | grep -iE "F1|error"
+{{- end }}
+{{- if .Values.ue.enabled }}
+  kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }} -w
+  # end-to-end (attach, ping, iperf3 per UE):
+  tools/k8s-e2e.sh -n {{ .Release.Namespace }} -r {{ .Release.Name }}
+{{- end }}

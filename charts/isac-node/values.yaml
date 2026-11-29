@@ -1,0 +1,86 @@
+# coRAN Labs ISAC node (images/isac-node): a UE that attaches to the gNB like any other, and streams the CSI-RS / TRS
+# channel estimates it computes anyway over UDP to the receiver tools (tools/isac in the image). One pod on the node
+# with the USRP: host network (UHD streams over the node's NIC to the USRP, and the UE's tunnel is the node's
+# oaitun_ue1) and privileged (real-time threads, the tun device).
+#   nr-ue      nr-uesoftmodem on the USRP with --isac-udp 127.0.0.1:<isac.port>
+#   keepalive  CSI-RS flows only to an RRC_CONNECTED UE: a ping through the tunnel keeps it connected
+#   viz        the range-Doppler receiver (the image's isac_range_doppler.py, through files/isac_web.py): the latest
+#              map as JSON on viz.http, for the NMS (through the deploy agent)
+#   monitor    isac_csi_monitor.py instead of viz (both read the same UDP port: one at a time)
+# ue.enabled=false runs the viz alone, replaying a recording (viz.config "replay"): the map without a USRP.
+
+ue:
+  enabled: true
+
+image:
+  # coRAN Labs' ISAC node (images/isac-node/README.md), tagged with its ISAC_node_nrUE revision
+  repository: docker.io/adityagairola23/isac-node
+  tag: "7e46491146"
+  pullPolicy: IfNotPresent
+
+# -- The gNB's cell, as the UE must find it. Defaults: the reference testbed's OCUDU + LiteON RU cell
+# (n78 TDD, 100 MHz, 30 kHz SCS, 3450.72 MHz, SSB ARFCN-offset 1518).
+radio:
+  prb: 273
+  numerology: 1
+  band: 78
+  carrierHz: 3450720000
+  ssb: 1518
+  rxAntennas: 2
+  txAntennas: 1
+  rxGain: 40
+
+usrp:
+  # -- UHD device args. The reference: a USRP X410 on 192.168.20.2 with an external 10 MHz / PPS (a Falcon X GM).
+  # The node needs an interface on the USRP's network.
+  args: "type=x4xx,addr=192.168.20.2,clock_source=external,time_source=external"
+
+# -- Extra nr-uesoftmodem flags (the reference testbed's)
+extraArgs: [--ue-fo-compensation, --ue-timing-correction-disable]
+
+isac:
+  # -- UDP port of the sensing stream on the node's loopback (5556; the gNB's uplink SRS sensing uses 5555)
+  port: 5556
+
+keepalive:
+  enabled: true
+  # -- what to ping through the tunnel: the core's data network (the deploy agent sets it); 0.2 s like the testbed
+  target: 8.8.8.8
+  interval: "0.2"
+
+viz:
+  enabled: true
+  # -- the map's HTTP port, on the node's loopback (no authentication)
+  http: 127.0.0.1:8510
+  # -- the receiver's options as JSON (isac_range_doppler.py's flags, "_" for "-"); the deploy agent passes the
+  # ones set on the NMS's ISAC > Visualizer config page. Empty: the reference testbed's map flags.
+  config: ""
+  # -- a node directory of recordings (--record .npz) the viz may replay; empty: none
+  recordings: ""
+  resources: {requests: {cpu: 500m, memory: 256Mi}, limits: {cpu: "2", memory: 1Gi}}
+
+monitor:
+  enabled: false
+  args: [--csi-type, trs, --rx, "0", --interval, "1"]
+
+global:
+  core:
+    plmn: ""
+    sst: ""
+    sd: ""
+    dnn: ""
+
+# -- The SIM. IMSI = imsi, else the PLMN (default 00101) and imsiBase + index on 10 digits. Key/OPc: OAI's test SIM.
+subscriber:
+  imsi: ""
+  imsiBase: 0
+  index: 1
+  key: fec86ba6eb707ed08905757b1bb44b8f
+  opc: c42449363bbad02b66d16bc975d77cc1
+
+resources:
+  requests: {cpu: "4", memory: 2Gi}
+  limits: {cpu: "8", memory: 8Gi}
+
+nodeSelector: {}
+tolerations: []

@@ -1,0 +1,34 @@
+{{- $mode := .Values.radio.mode }}
+{{- if has $mode (list "rfsim" "zmq") }}
+{{- $r := index .Values.radio $mode }}
+{{- $port := ternary $r.port $r.txPort (eq $mode "rfsim") }}
+
+# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
+# The simulated radio link the UEs connect to: the rfsim server (rfsim), or the DU's
+# downlink ZeroMQ socket (zmq). Split 8 and 7.2x radios are cabled, not dialled.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "tossi-ran-du.fullname" . }}-{{ $mode }}
+  labels:
+    {{- include "tossi-ran-du.labels" . | nindent 4 }}
+    app.kubernetes.io/component: {{ $mode }}
+  {{- with $r.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ $r.service.type | default "ClusterIP" }}
+  selector:
+    {{- include "tossi-ran-du.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: {{ $mode }}
+      port: {{ $port }}
+      targetPort: {{ $mode }}
+      protocol: TCP
+      {{- if and (eq $r.service.type "NodePort") $r.service.nodePort }}
+      nodePort: {{ $r.service.nodePort }}
+      {{- end }}
+{{- end }}

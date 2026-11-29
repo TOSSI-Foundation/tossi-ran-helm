@@ -1,0 +1,6 @@
+apiVersion: v2
+name: tossi-isac-sim
+description: The TOSSI ISAC simulation service (Sionna on a GPU) the RAN deploy agent runs for isac-live-sim
+type: application
+version: 0.1.0
+appVersion: "2.2"

@@ -1,0 +1,25 @@
+{{- /*
+SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+*/ -}}
+Release:   {{ include "tossi-ran-cu.fullname" . }}
+Namespace: {{ .Release.Namespace }}
+
+{{- if or .Values.n2Service.enabled .Values.n3Service.enabled .Values.f1cService.enabled .Values.f1uService.enabled .Values.metricsService.enabled }}
+Services:
+  {{- if .Values.n2Service.enabled }}
+  - {{ include "tossi-ran-cu.fullname" . }}-n2   {{ .Values.n2Service.type }}   SCTP:{{ .Values.n2Service.port }}
+  {{- end }}
+  {{- if .Values.n3Service.enabled }}
+  - {{ include "tossi-ran-cu.fullname" . }}-n3   {{ .Values.n3Service.type }}   UDP:{{ .Values.n3Service.port }}
+  {{- end }}
+  {{- if .Values.f1cService.enabled }}
+  - {{ include "tossi-ran-cu.fullname" . }}-f1c   {{ .Values.f1cService.type }}   SCTP:{{ .Values.f1cService.port }}
+  {{- end }}
+  {{- if and .Values.f1uService.enabled (not .Values.network.hostNetwork) }}
+  - {{ include "tossi-ran-cu.fullname" . }}-f1u   {{ .Values.f1uService.type }}   UDP:{{ .Values.f1uService.port }}->{{ .Values.f1uService.targetPort }}
+  {{- end }}
+  {{- if .Values.metricsService.enabled }}
+  - {{ include "tossi-ran-cu.fullname" . }}-metrics   {{ .Values.metricsService.type }}   TCP:{{ .Values.metricsService.port }}
+  {{- end }}
+{{- end }}

@@ -1,0 +1,28 @@
+# TOSSI core on server 3, with its LMF. Overlay, last on the command line:
+#   gnb -c configs/ntn/leo_rfsim_gnb.yml -c configs/ntn/leo_nrppa.yml -c configs/ntn/tossi_core.yml
+
+cu_cp:
+  # Keeps the UE connected between location requests.
+  inactivity_timer: 7200
+  amf:
+    addr: 192.168.1.113
+    port: 38412
+    bind_addr: 192.168.1.117
+    supported_tracking_areas:
+      - tac: 1
+        plmn_list:
+          - plmn: "00101"
+            tai_slice_support_list:
+              - sst: 1
+                sd: 66051  # 0x010203; the CLI parses sd as an integer, not hex
+
+cu_up:
+  ngu:
+    socket:
+      - bind_addr: 192.168.1.117
+        ext_addr: 192.168.1.117
+
+cell_cfg:
+  slicing:
+    - sst: 1
+      sd: 66051

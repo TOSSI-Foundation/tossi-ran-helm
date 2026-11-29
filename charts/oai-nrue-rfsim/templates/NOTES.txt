@@ -1,0 +1,14 @@
+{{- $fullname := include "oai-nrue.fullname" . -}}
+{{ .Values.replicaCount }} simulated UE(s) deployed to namespace {{ .Release.Namespace }}, dialling the gNB at {{ include "oai-nrue.serverAddr" . }}:{{ .Values.rfsim.serverPort }}.
+{{- $first := add .Values.subscriber.imsiBase 1 }}
+{{- $last := add .Values.subscriber.imsiBase .Values.replicaCount }}
+Subscribers: IMSI {{ printf (include "oai-nrue.imsiFormat" .) $first }} (pod {{ $fullname }}-0){{ if gt (int .Values.replicaCount) 1 }} to {{ printf (include "oai-nrue.imsiFormat" .) $last }} (pod {{ $fullname }}-{{ sub .Values.replicaCount 1 }}){{ end }}, DNN {{ include "oai-nrue.dnn" . }}. They must be provisioned in the core.
+
+A UE pod is Ready once it is registered and its PDU session is up:
+  kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }},app.kubernetes.io/component=ue
+  kubectl -n {{ .Release.Namespace }} wait --for=condition=Ready pod/{{ $fullname }}-0 --timeout=300s
+
+Traffic through UE 1's tunnel (replace <dn> with the data network address, e.g. 192.168.70.135 for OAI CN5G):
+  kubectl -n {{ .Release.Namespace }} exec {{ $fullname }}-0 -- ip -4 addr show oaitun_ue1
+  kubectl -n {{ .Release.Namespace }} exec {{ $fullname }}-0 -- ping -c 5 -I oaitun_ue1 <dn>
+  kubectl -n {{ .Release.Namespace }} exec {{ $fullname }}-0 -- sh -c 'iperf3 -c <dn> -B $(ip -4 -o addr show oaitun_ue1 | awk "{print \$4}" | cut -d/ -f1) -t 10 -R'

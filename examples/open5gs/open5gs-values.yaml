@@ -1,0 +1,88 @@
+# Values for Gradiant's open5gs chart 2.3.8 (Open5GS 2.7.5), as the 5G core of the
+# tossi-ran-rfsim-testbed instead of OAI CN5G:
+#
+#   helm install open5gs oci://registry-1.docker.io/gradiantcharts/open5gs --version 2.3.8 \
+#     -n open5gs --create-namespace -f examples/open5gs/open5gs-values.yaml
+#
+# 5G SA only (the 4G parts are off), PLMN 001/01, TAC 1, one slice SST 1, DNN "internet".
+# The populate job provisions UEs 1-8 of the testbed (IMSI 001010000000001-8) with OAI's default
+# key and OPc, the defaults of the oai-nrue-rfsim chart. The UPF hands out 10.45.0.0/16
+# (gateway 10.45.0.1) and NATs UE traffic out of its pod.
+
+# 4G EPC: not needed for 5G SA
+hss:
+  enabled: false
+mme:
+  enabled: false
+pcrf:
+  enabled: false
+sgwc:
+  enabled: false
+sgwu:
+  enabled: false
+# Roaming proxy: not needed in a single-PLMN lab
+sepp:
+  enabled: false
+# Web UI: subscribers come from populate below
+webui:
+  enabled: false
+
+# The PLMN the core serves. Every NF registers under the NRF's serving PLMN; left at the chart's
+# 999/70, the SCP treats the UEs' PLMN 001/01 as roaming, looks for a SEPP and fails discovery
+# (the AMF then rejects registration with cause 95). Quoted to keep the leading zeros.
+nrf:
+  config:
+    servingList:
+      - plmn_id:
+          mcc: "001"
+          mnc: "01"
+
+amf:
+  config:
+    guamiList:
+      - plmn_id:
+          mcc: "001"
+          mnc: "01"
+        amf_id:
+          region: 2
+          set: 1
+    taiList:
+      - plmn_id:
+          mcc: "001"
+          mnc: "01"
+        tac: [1]
+    plmnList:
+      - plmn_id:
+          mcc: "001"
+          mnc: "01"
+        s_nssai:
+          - sst: 1
+
+smf:
+  config:
+    # The PCRF is a 4G component and is disabled above
+    pcrf:
+      enabled: false
+
+# PFCP (SMF <-> UPF) through a headless Service, i.e. straight to the UPF pod. Both ends send
+# from UDP 8805 and both start transactions (requests, heartbeats), so through a ClusterIP the
+# DNAT conntrack entries clash: the UPF saw SMF requests from a remapped port ("Cannot find
+# PFCP-Node ... :59647") and the SMF lost a Session Establishment response ("No PFCP session
+# establishment response"), which rejected a UE's PDU session.
+upf:
+  services:
+    pfcp:
+      clusterIP: None
+
+populate:
+  enabled: true
+  # open5gs-dbctl add_ue_with_apn <imsi> <K> <OPc> <dnn>: slice SST 1, no SD
+  initCommands:
+    - open5gs-dbctl add_ue_with_apn 001010000000001 fec86ba6eb707ed08905757b1bb44b8f C42449363BBAD02B66D16BC975D77CC1 internet
+    - open5gs-dbctl add_ue_with_apn 001010000000002 fec86ba6eb707ed08905757b1bb44b8f C42449363BBAD02B66D16BC975D77CC1 internet
+    - open5gs-dbctl add_ue_with_apn 001010000000003 fec86ba6eb707ed08905757b1bb44b8f C42449363BBAD02B66D16BC975D77CC1 internet
+    - open5gs-dbctl add_ue_with_apn 001010000000004 fec86ba6eb707ed08905757b1bb44b8f C42449363BBAD02B66D16BC975D77CC1 internet
+    - open5gs-dbctl add_ue_with_apn 001010000000005 fec86ba6eb707ed08905757b1bb44b8f C42449363BBAD02B66D16BC975D77CC1 internet
+    - open5gs-dbctl add_ue_with_apn 001010000000006 fec86ba6eb707ed08905757b1bb44b8f C42449363BBAD02B66D16BC975D77CC1 internet
+    - open5gs-dbctl add_ue_with_apn 001010000000007 fec86ba6eb707ed08905757b1bb44b8f C42449363BBAD02B66D16BC975D77CC1 internet
+    - open5gs-dbctl add_ue_with_apn 001010000000008 fec86ba6eb707ed08905757b1bb44b8f C42449363BBAD02B66D16BC975D77CC1 internet

@@ -1,0 +1,136 @@
+# radio.mode split7_2 over DPDK: O-RAN 7.2x fronthaul (ru_ofh) to an O-RU, through an SR-IOV
+# VF driven by DPDK. The production shape, and the one upstream ocudu-gnb defaults to.
+#
+#   helm install du charts/tossi-ran-du -f charts/tossi-ran-du/values-split7_2-dpdk.yaml \
+#     --set f1.cuAddr=<cu release>-tossi-ran-cu-f1c
+#
+# On the node (see docs/radio-modes.md and docs/sriov-setup.md, docs/hugepages.md):
+#   - the fronthaul NIC's VFs bound to vfio-pci and advertised by the SR-IOV network device
+#     plugin as sriovConfig.extendedResourceName, one VF per cell. The VF needs the O-RU's
+#     VLAN and MAC spoof checking off / trust on, as the O-RU vendor guide says
+#   - 1 GiB hugepages reserved at boot (here 4), the kubelet's static CPU manager policy
+#     (the DU gets whole cores) and containerd device_ownership_from_security_context=true
+#     (the non-root DU opens /dev/vfio)
+#   - PTP: the NIC's PHC locked to the fronthaul grandmaster (ptp4l, G.8275.1) and the
+#     system clock to the PHC (phc2sys); the DU times the fronthaul from the system clock.
+#     The upstream linuxptp chart does this
+#   - the O-RU configured for the same VLAN, eAxC IDs, compression and bandwidth as ru_ofh
+#     and cell_cfg below, and its MAC in ru_mac_addr
+# The entrypoint writes each VF's PCI address into network_interface and its MAC into
+# du_mac_addr, and maps hal.eal_args' @(...) onto the pod's exclusive cores.
+#
+# Cell and fronthaul: the Benetel RAN550 example (configs/gnb_ru_ran550_tdd_n78_100mhz_4x2.yml),
+# 100 MHz TDD in n78, 4 DL x 2 UL antennas. Other O-RUs: take ru_ofh and cell_cfg from the
+# matching OCUDU integration guide (docs.ocudu.org, integrations/radio_units).
+
+radio:
+  mode: split7_2
+
+sriovConfig:
+  enabled: true
+  extendedResourceName: "intel.com/intel_sriov_netdevice"
+
+# Whole cores (requests = limits, integer CPU) for the real-time threads, and hugepages for
+# the DPDK memory pools.
+resources:
+  requests:
+    cpu: 12
+    memory: 16Gi
+    hugepages-1Gi: 4Gi
+  limits:
+    cpu: 12
+    memory: 16Gi
+    hugepages-1Gi: 4Gi
+
+config:
+  du-config.yml: |-
+    # F1 to the CU: f1.cuAddr sets f1ap.addrs; the bind addresses are filled in at start
+    # (network.bindAddress, or the pod IP). tossi-ran-cu binds F1-U to 2151.
+    f1ap:
+      retry_connection: true
+    f1u:
+      peer_port: 2151
+
+    hal:
+      eal_args: "--lcores (0-1)@(0-1) --file-prefix=gnb --iova-mode=pa --log-level=lib.eal:error --log-level=pmd:error"
+
+    ru_ofh:
+      t1a_max_cp_dl: 535
+      t1a_min_cp_dl: 286
+      t1a_max_cp_ul: 535
+      t1a_min_cp_ul: 286
+      t1a_max_up: 390
+      t1a_min_up: 80
+      ta4_max: 500
+      ta4_min: 25
+      is_prach_cp_enabled: true
+      compr_method_ul: bfp
+      compr_bitwidth_ul: 9
+      compr_method_dl: bfp
+      compr_bitwidth_dl: 9
+      compr_method_prach: bfp
+      compr_bitwidth_prach: 9
+      enable_ul_static_compr_hdr: false
+      enable_dl_static_compr_hdr: false
+      iq_scaling: 5.5
+      cells:
+        # network_interface and du_mac_addr are filled from the SR-IOV VF at start.
+        - network_interface: 0000:00:00.0
+          ru_mac_addr: 70:b3:d5:e1:5b:06
+          du_mac_addr: 00:00:00:00:00:00
+          vlan_tag_cp: 5
+          vlan_tag_up: 5
+          prach_port_id: [4, 5]
+          dl_port_id: [0, 1, 2, 3]
+          ul_port_id: [0, 1]
+
+    cell_cfg:
+      dl_arfcn: 637212
+      band: 78
+      channel_bandwidth_MHz: 100
+      common_scs: 30
+      plmn: "00101"
+      tac: 1
+      pci: 1
+      nof_antennas_dl: 4
+      nof_antennas_ul: 2
+      slicing:
+        - sst: 1
+      prach:
+        prach_config_index: 159
+        prach_root_sequence_index: 1
+        zero_correlation_zone: 0
+      ssb:
+        ssb_block_power_dbm: -4
+      tdd_ul_dl_cfg:
+        dl_ul_tx_period: 10
+        nof_dl_slots: 7
+        nof_dl_symbols: 6
+        nof_ul_slots: 2
+        nof_ul_symbols: 4
+
+    log:
+      filename: /var/log/tossi-ran/du.log
+      all_level: warning
+      hex_max_size: 0
+
+    pcap:
+      mac_enable: false
+      mac_filename: /var/log/tossi-ran/du_mac.pcap
+
+    # RU metrics: per-cell on-time / early / late fronthaul packets, the first thing to read
+    # when the cell does not come up.
+    metrics:
+      autostart_stdout_metrics: true
+      enable_json: false
+      enable_log: true
+      layers:
+        enable_sched_ue: true
+        enable_ru: true
+      periodicity:
+        du_report_period: 1000
+
+    remote_control:
+      bind_addr: 0.0.0.0
+      enabled: false
+      port: 8001

@@ -1,0 +1,16 @@
+# A split gNB: the CU (tossi-ran-cu: ocu, N2/N3) and the DU (tossi-ran-du: odu, the rfsim
+# radio) joined over F1, in place of the one gNB. The UEs dial the DU's rfsim Service.
+#
+#   helm install rfsim charts/tossi-ran-rfsim-testbed -f charts/tossi-ran-rfsim-testbed/values-cu-du.yaml
+#
+# For a core reachable from pods, give values-pod-network.yaml after this file.
+
+gnb:
+  enabled: false
+cu:
+  enabled: true
+du:
+  enabled: true
+ue:
+  rfsim:
+    serverAddr: "{{ .Release.Name }}-du-rfsim"

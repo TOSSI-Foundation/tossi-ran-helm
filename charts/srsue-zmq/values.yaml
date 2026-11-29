@@ -1,0 +1,121 @@
+# One srsUE talks ZeroMQ to one gNB: the link is two socket pairs, not a server many UEs can
+# dial, so this chart runs exactly one UE. For several UEs, run several gNB/UE pairs.
+
+image:
+  # -- srsUE image, built with images/srsue-zmq/Dockerfile and imported into the node's runtime
+  repository: localhost/srsue-zmq
+  # -- Image pull policy. `IfNotPresent`, because the default image is imported locally
+  pullPolicy: IfNotPresent
+  # -- Image tag. Always quote in values files.
+  tag: "ubuntu-22.04-23.11"
+
+# -- Image pull secrets for private registries
+imagePullSecrets: []
+
+# -- Override the name of the chart
+nameOverride: ""
+# -- Override the full name of resources
+fullnameOverride: ""
+
+zmq:
+  # -- The gNB's transmit (downlink) socket, `host:port`: tossi-ran's zmq Service
+  # `<release>-tossi-ran-zmq:2000` (radio.zmq.txPort).
+  gnbAddr: "gnb-tossi-ran-zmq:2000"
+  # -- Port of this UE's transmit (uplink) socket, exposed by the chart's Service. The gNB's
+  # radio.zmq.ueAddr must point at `<this release>-srsue-zmq:<txPort>`.
+  txPort: 2001
+  # -- Sample rate of the ZeroMQ link in Hz; must equal the gNB's base_srate
+  baseSrate: 11.52e6
+
+# -- Radio parameters. They must describe the gNB's cell (tossi-ran values-zmq.yaml: 10 MHz FDD
+# in band 3 at 15 kHz).
+radio:
+  # -- NR band
+  band: 3
+  # -- Carrier bandwidth in PRBs: 52 for 10 MHz at 15 kHz, 106 for 20 MHz
+  nofPrb: 52
+  # -- Sample rate in Hz (the gNB's ru_sdr.srate)
+  srate: 11.52e6
+  # -- Simulated gains (dB)
+  txGain: 50
+  rxGain: 40
+
+# -- Subscriber data. The defaults match the TOSSI testbed's OAI CN5G database: IMSI
+# 001010000000001-60 with the key and OPc below, DNN `oai`. The OAI UE chart uses the same
+# subscribers, so give the two different IMSIs when both run against one core.
+subscriber:
+  # -- IMSI (15 digits)
+  imsi: "001010000000001"
+  # -- IMEI
+  imei: "353490069873319"
+  # -- Name of an existing Secret with keys `key` and `opc`. Empty: the Secret is made from
+  # `key`/`opc` below.
+  existingSecret: ""
+  # -- Subscriber key K (hex)
+  key: "fec86ba6eb707ed08905757b1bb44b8f"
+  # -- Operator key OPc (hex)
+  opc: "C42449363BBAD02B66D16BC975D77CC1"
+  # -- Data network name (APN) of the PDU session
+  dnn: "oai"
+
+# -- srsUE log level for all layers (none, error, warning, info, debug). The log goes to the
+# pod's stdout.
+logLevel: warning
+
+# -- UE tunnel (`tun_srsue`): destinations routed through it once the PDU session is up, e.g.
+# the data network `192.168.70.135/32`. Empty: traffic uses the tunnel only when bound to it
+# (`ping -I tun_srsue`), as tools/k8s-e2e.sh does.
+tunnel:
+  routes: []
+
+# -- Extra arguments appended to the srsue command line, e.g. `--log.mac_level=info`
+extraArgs: []
+
+# -- Init process as PID 1. It forwards SIGTERM to srsue, which detaches from the network
+# before it exits, so deleting the pod deregisters the UE.
+initCommand:
+  - /usr/bin/catatonit
+  - --
+
+# -- Pod-level security context. srsue creates and addresses the tunnel interface, which
+# needs root in the pod's network namespace.
+podSecurityContext:
+  runAsUser: 0
+  runAsGroup: 0
+
+# -- Container-level security context. NET_ADMIN: create and address `tun_srsue`. MKNOD:
+# create /dev/net/tun when the runtime does not provide it. NET_RAW: ping. SYS_NICE: srsue
+# raises its thread priorities.
+securityContext:
+  privileged: false
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+    add:
+      - NET_ADMIN
+      - NET_RAW
+      - MKNOD
+      - SYS_NICE
+
+# -- Readiness: Ready once the PDU session is up, i.e. `tun_srsue` has an IPv4 address.
+readinessProbe:
+  enabled: true
+  initialDelaySeconds: 5
+  periodSeconds: 2
+  timeoutSeconds: 2
+  failureThreshold: 3
+  successThreshold: 1
+
+# -- Resources. srsUE runs its PHY in software in lockstep with the gNB: about two cores at
+# 10 MHz.
+resources:
+  requests:
+    cpu: 2
+    memory: 1Gi
+  limits:
+    cpu: 3
+    memory: 2Gi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

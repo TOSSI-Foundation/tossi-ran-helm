@@ -1,0 +1,106 @@
+# radio.mode split8 with a network USRP: X310 (also X300) over 10 GbE.
+# Split 8 keeps the whole PHY in the gNB and streams IQ samples to the USRP over UHD.
+#
+#   helm install gnb charts/tossi-ran -f charts/tossi-ran/values-split8-x310.yaml \
+#     --set network.bindAddress=<node address facing the core> --set core.amfAddr=<AMF>
+#
+# On the node (see docs/radio-modes.md):
+#   - a 10 GbE port cabled to the X310's SFP+ port, addressed in the USRP's subnet (port 0
+#     of the XG image: USRP 192.168.40.2, host e.g. 192.168.40.1/24), MTU 9000
+#   - socket buffers large enough for UHD:
+#       sysctl -w net.core.rmem_max=33554432 net.core.wmem_max=33554432
+#   - the FPGA image flashed to match the image's UHD version (UHD 4.9): from the pod,
+#       uhd_image_loader --args type=x300,addr=192.168.40.2
+#     after uhd_images_downloader -t x310, then power-cycle the X310
+#   - CPU frequency governor "performance"
+#
+# hostNetwork, because UHD tells the X310 to stream to the address it sees on the link: it
+# must be the host port wired to the USRP, not a pod address the USRP cannot route to.
+#
+# Cell: 40 MHz TDD in n78 at 30 kHz. 46.08 Msps divides the 184.32 MHz master clock evenly,
+# which the X310's resampler needs (the docs' Amarisoft-core X310 setup uses the same args).
+
+radio:
+  mode: split8
+
+network:
+  hostNetwork: true
+  # The node address facing the core; the chart refuses to render without it.
+  bindAddress: ""
+
+resources:
+  requests:
+    cpu: 8
+    memory: 8Gi
+  limits:
+    cpu: 8
+    memory: 8Gi
+
+config:
+  gnb-config.yml: |-
+    cu_cp:
+      amf:
+        # The AMF's N2 address (or set core.amfAddr).
+        addr: 192.168.70.132
+        port: 38412
+        supported_tracking_areas:
+          - tac: 1
+            plmn_list:
+              - plmn: "00101"
+                tai_slice_support_list:
+                  - sst: 1
+      inactivity_timer: 7200
+
+    ru_sdr:
+      device_driver: uhd
+      # 8000-byte frames need MTU 9000 on the host port; num_*_frames=512 deepens the queues.
+      # Second 10 GbE port (dual-link): add second_addr=192.168.30.2.
+      device_args: type=x300,addr=192.168.40.2,send_frame_size=8000,recv_frame_size=8000,num_send_frames=512,num_recv_frames=512,master_clock_rate=184.32e6
+      # internal, external (10 MHz + PPS on the rear panel) or gpsdo (X310 GPSDO module)
+      clock: internal
+      sync: internal
+      srate: 46.08
+      tx_gain: 20
+      rx_gain: 20
+
+    cell_cfg:
+      dl_arfcn: 632628
+      band: 78
+      channel_bandwidth_MHz: 40
+      common_scs: 30
+      plmn: "00101"
+      tac: 1
+      pci: 1
+      slicing:
+        - sst: 1
+
+    expert_phy:
+      pusch_channel_estimator_td_strategy: average
+      pusch_channel_estimator_cfo_compensation: true
+
+    log:
+      filename: /var/log/tossi-ran/gnb.log
+      all_level: warning
+      ngap_level: info
+      rrc_level: info
+      hex_max_size: 0
+
+    pcap:
+      mac_enable: false
+      mac_filename: /var/log/tossi-ran/gnb_mac.pcap
+      ngap_enable: false
+      ngap_filename: /var/log/tossi-ran/gnb_ngap.pcap
+
+    metrics:
+      autostart_stdout_metrics: true
+      enable_json: false
+      enable_log: true
+      layers:
+        enable_sched_ue: true
+      periodicity:
+        du_report_period: 1000
+
+    remote_control:
+      bind_addr: 0.0.0.0
+      enabled: false
+      port: 8001

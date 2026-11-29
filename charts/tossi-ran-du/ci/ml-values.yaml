@@ -1,0 +1,17 @@
+# AI-RAN: a feature block, remote control and a model from a ConfigMap (what the deploy agent's ai-ran-* stacks set)
+f1:
+  cuAddr: cu-f1c
+configOverlay:
+  bsr_ml:
+    dataset_logging: {enabled: true, output_dir: /var/log/tossi-ran/ml, scenario: ai-ran-bsr-shadow}
+    inference: {enabled: true, model_path: /etc/tossi-ran/ml/bsr_periodicity.model}
+    actuation: {enabled: false}
+  remote_control: {enabled: true, bind_addr: 0.0.0.0, port: 8001}
+  metrics: {enable_json: true}
+extraVolumes:
+  - name: ml-model
+    configMap: {name: ai-bsr-ml-model}
+extraVolumeMounts:
+  - name: ml-model
+    mountPath: /etc/tossi-ran/ml
+    readOnly: true

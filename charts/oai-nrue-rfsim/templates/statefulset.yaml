@@ -1,0 +1,171 @@
+{{- include "oai-nrue.requireResources" . }}
+{{- include "oai-nrue.validate" . }}
+{{- $secretName := include "oai-nrue.secretName" . }}
+# A StatefulSet, not a Deployment: the stable pod ordinal is the UE's subscriber number.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "oai-nrue.fullname" . }}
+  labels:
+    {{- include "oai-nrue.labels" . | nindent 4 }}
+    {{- with .Values.extraLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  serviceName: {{ include "oai-nrue.fullname" . }}
+  replicas: {{ .Values.replicaCount }}
+  podManagementPolicy: {{ .Values.podManagementPolicy }}
+  selector:
+    matchLabels:
+      {{- include "oai-nrue.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        checksum/entrypoint: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "oai-nrue.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: ue
+        {{- with .Values.extraLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "oai-nrue.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      volumes:
+        - name: entrypoint
+          configMap:
+            name: {{ include "oai-nrue.fullname" . }}-entrypoint
+            defaultMode: 0755
+      containers:
+        - name: nr-ue
+          image: {{ include "oai-nrue.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          command:
+            {{- toYaml .Values.initCommand | nindent 12 }}
+          args: [ "/etc/entrypoint/entrypoint-nrue.sh" ]
+          env:
+            - name: ATTACH_STAGGER
+              value: {{ .Values.attachStagger | quote }}
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: RFSIM_SERVER_ADDR
+              value: {{ include "oai-nrue.serverAddr" . | quote }}
+            - name: RFSIM_SERVER_PORT
+              value: {{ .Values.rfsim.serverPort | quote }}
+            - name: PRB
+              value: {{ .Values.radio.prb | quote }}
+            - name: NUMEROLOGY
+              value: {{ .Values.radio.numerology | quote }}
+            - name: BAND
+              value: {{ .Values.radio.band | quote }}
+            - name: FREQUENCY
+              value: {{ .Values.radio.frequency | int64 | quote }}
+            - name: SSB
+              value: {{ .Values.radio.ssb | quote }}
+            - name: UECAP_FILE
+              value: {{ .Values.radio.uecapFile | quote }}
+            - name: IMSI_FORMAT
+              value: {{ include "oai-nrue.imsiFormat" . | quote }}
+            - name: IMSI_BASE
+              value: {{ .Values.subscriber.imsiBase | quote }}
+            - name: DNN
+              value: {{ include "oai-nrue.dnn" . | quote }}
+            - name: NSSAI_SST
+              value: {{ include "oai-nrue.sst" . | quote }}
+            - name: NSSAI_SD
+              value: {{ include "oai-nrue.sd" . | quote }}
+            {{- if $secretName }}
+            - name: UE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: key
+                  optional: true
+            - name: UE_OPC
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: opc
+                  optional: true
+            {{- end }}
+            - name: TUNNEL_MTU
+              value: {{ .Values.tunnel.mtu | quote }}
+            - name: TUNNEL_ROUTES
+              value: {{ join " " .Values.tunnel.routes | quote }}
+            {{- with .Values.extraArgs }}
+            - name: EXTRA_ARGS
+              value: {{ join "\n" . | quote }}
+            {{- end }}
+          {{- if .Values.readinessProbe.enabled }}
+          # Ready = registered with a PDU session: the tunnel has an IPv4 address.
+          readinessProbe:
+            exec:
+              command: [ "/bin/sh", "-c", "ip -4 -o addr show oaitun_ue1 | grep -q inet" ]
+            initialDelaySeconds: {{ .Values.readinessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.readinessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.readinessProbe.timeoutSeconds }}
+            failureThreshold: {{ .Values.readinessProbe.failureThreshold }}
+            successThreshold: {{ .Values.readinessProbe.successThreshold }}
+          {{- end }}
+          {{- if .Values.livenessProbe.enabled }}
+          # A UE whose PDU session was released never retries on its own; restart it. One still waiting its
+          # attachStagger turn has not started yet. With the keepalive pinging through the tunnel, a UE whose tunnel
+          # receives nothing between two looks is dead too: the OAI UE takes an undecodable DL-CCCH message for an
+          # RRCReject and goes silent for good, its tunnel address kept (2026-11-26, isac-live on master)
+          livenessProbe:
+            exec:
+              {{- if .Values.keepalive.enabled }}
+              command: [ "/bin/sh", "-c", "[ -e /tmp/ue-waiting ] && exit 0; ip -4 -o addr show oaitun_ue1 | grep -q inet || exit 1; n=$(cat /sys/class/net/oaitun_ue1/statistics/rx_packets); o=$(cat /tmp/ue-rx 2>/dev/null); echo \"$n\" > /tmp/ue-rx; [ \"$n\" != \"$o\" ]" ]
+              {{- else }}
+              command: [ "/bin/sh", "-c", "[ -e /tmp/ue-waiting ] || ip -4 -o addr show oaitun_ue1 | grep -q inet" ]
+              {{- end }}
+            initialDelaySeconds: {{ .Values.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.livenessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.livenessProbe.timeoutSeconds }}
+            failureThreshold: {{ .Values.livenessProbe.failureThreshold }}
+            successThreshold: {{ .Values.livenessProbe.successThreshold }}
+          {{- end }}
+          volumeMounts:
+            - name: entrypoint
+              mountPath: /etc/entrypoint
+        {{- if .Values.keepalive.enabled }}
+        # a ping through the tunnel: keeps the UE RRC_CONNECTED (an ISAC UE senses the CSI-RS a connected UE gets) and
+        # its round trips in this container's log
+        - name: keepalive
+          image: {{ .Values.keepalive.image | quote }}
+          imagePullPolicy: IfNotPresent
+          command: [sh, -c]
+          args:
+            - until ip -4 addr show oaitun_ue1 2>/dev/null | grep -q inet; do sleep 0.2; done;
+              exec ping -i {{ .Values.keepalive.interval }} -I oaitun_ue1 {{ required "keepalive.target: what to ping through the tunnel" .Values.keepalive.target }}
+          securityContext: {capabilities: {add: [NET_RAW]}}
+          resources: {requests: {cpu: 50m, memory: 16Mi}, limits: {cpu: 200m, memory: 64Mi}}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

@@ -1,0 +1,19 @@
+{{- if not .Values.interface }}{{ fail "interface: the node's port PTP runs on" }}{{ end }}
+{{- if not .Values.node }}{{ fail "node: the node PTP runs on (kubernetes.io/hostname)" }}{{ end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "tossi-ptp.name" . }}
+  labels: {app.kubernetes.io/name: tossi-ptp, app.kubernetes.io/instance: {{ .Release.Name }}}
+data:
+  ptp4l.conf: |
+{{- if .Values.config }}
+{{ .Values.config | indent 4 }}
+{{- else }}
+    [global]
+{{- range $k, $v := .Values.profile }}
+{{- if not (kindIs "invalid" $v) }}
+    {{ $k }} {{ $v }}
+{{- end }}
+{{- end }}
+{{- end }}

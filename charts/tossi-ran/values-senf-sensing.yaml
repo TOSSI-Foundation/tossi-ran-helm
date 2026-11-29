@@ -1,0 +1,91 @@
+# SenF sensing test with the Sionna scene (the SenF hand-over's test/sionna, as a TOSSI RAN stack): a mono gNB with the
+# sensing inside it (libsenf_sensing.so) whose radio is the monostatic echo emulator (sensagent -mono -sionna), a sidecar
+# on the pod's loopback over ZeroMQ. The emulator plays the ray-traced echoes of drones over New Delhi (the tossi-isac-sim
+# scene) into the gNB's 4 RX ports; the gNB senses them and reports Level C points over Ns to the SenF, which tracks them
+# for AFs through the NEF. The core's AMF, PLMN, TAC and slice come from the RAN deploy agent (global.core); the SenF's Ns
+# address (configOverlay.sensing.senf_addr) is the AMF's N2 address, where TossiCore puts Ns.
+radio:
+  mode: zmq
+  zmq:
+    txPort: 2000
+    ueAddr: "127.0.0.1:2001"
+
+resources:
+  requests: {cpu: 6, memory: 8Gi}
+  limits: {cpu: 6, memory: 8Gi}
+
+sidecars:
+  - name: echo-emulator
+    image: docker.io/adityagairola23/senf-sensing-test:e4dcae0
+    args: ["sensagent", "-standalone", "tcp://127.0.0.1:2001", "-mono", "-nh", "2", "-nv", "2",
+           "-sionna", "/senf/paths-dev.json", "-txpower", "43", "-nf", "5"]
+
+config:
+  gnb-config.yml: |-
+    gnb_id: 411
+    gnb_id_bit_length: 22
+    ran_node_name: tossi-senf-sensing-gnb
+    cu_cp:
+      amf:
+        addr: 127.0.0.1          # set from the core (global.core.amfAddr)
+        port: 38412
+        supported_tracking_areas:
+          - tac: 1
+            plmn_list:
+              - plmn: "00101"
+                tai_slice_support_list:
+                  - sst: 1
+    ru_sdr:
+      device_driver: zmq
+      device_args: tx_port=tcp://*:2000,rx_port=tcp://127.0.0.1:2001,rx_port1=tcp://127.0.0.1:2101,rx_port2=tcp://127.0.0.1:2201,rx_port3=tcp://127.0.0.1:2301,base_srate=23.04e6
+      srate: 23.04
+      tx_gain: 0
+      rx_gain: 0
+    cell_cfg:
+      dl_arfcn: 650000
+      band: 78
+      channel_bandwidth_MHz: 20
+      nof_antennas_dl: 1
+      nof_antennas_ul: 4
+      common_scs: 30
+      tdd_ul_dl_cfg:
+        dl_ul_tx_period: 5
+        nof_dl_slots: 3
+        nof_dl_symbols: 6
+        nof_ul_slots: 1
+        nof_ul_symbols: 4
+      plmn: "00101"
+      tac: 1
+      pci: 1
+      pdcch:
+        dedicated:
+          ss2_type: common
+          dci_format_0_1_and_1_1: false
+      pdsch:
+        mcs_table: qam64
+      pusch:
+        mcs_table: qam64
+    log:
+      filename: stdout
+      all_level: warning
+    test_mode:
+      test_ue:
+        rnti: 0x44
+        pdsch_active: true
+        pusch_active: false
+        cqi: 15
+        auto_ack_indication_delay: 4
+    sensing:
+      enabled: true
+      # a full path: gnb has file capabilities, so the loader runs in secure mode and ignores LD_LIBRARY_PATH
+      library: /usr/local/lib/libsenf_sensing.so
+      senf_port: 38500
+      ring_size_mb: 512
+      array_nh: 2
+      array_nv: 2
+      threads: 4
+      # the TRP of the Sionna scene "dev" (New Delhi), as test/sionna/run.sh gives it
+      latitude: 28.6129409
+      longitude: 77.2290487
+      height_m: 26.68
+      bearing_deg: 0

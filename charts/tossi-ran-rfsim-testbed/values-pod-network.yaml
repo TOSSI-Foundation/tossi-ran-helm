@@ -1,0 +1,19 @@
+# Pod-network mode (the ocudu-gnb default): the gNB binds N2/N3 to its pod IP and reaches
+# the core through the cluster network. Use it when the core runs in the cluster or is
+# routable from pods without NAT.
+#
+#   helm install rfsim charts/tossi-ran-rfsim-testbed -f charts/tossi-ran-rfsim-testbed/values-pod-network.yaml
+#
+# With OAI CN5G in docker on the same node, Docker drops traffic forwarded into its network
+# from the pods and flannel would NAT N3; open the path first (idempotent, `remove` undoes it):
+#
+#   sudo tools/core-pod-routing.sh apply
+gnb:
+  network:
+    hostNetwork: false
+    bindAddress: ""
+# The CU of a split gNB (values-cu-du.yaml) in the same mode.
+cu:
+  network:
+    hostNetwork: false
+    bindAddress: ""

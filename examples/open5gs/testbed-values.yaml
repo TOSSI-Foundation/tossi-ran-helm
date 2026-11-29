@@ -1,0 +1,26 @@
+# tossi-ran-rfsim-testbed against Open5GS in the same cluster (examples/open5gs/open5gs-values.yaml).
+# Pod-network mode: the core is reachable from pods, so the gNB binds N2/N3 to its pod IP.
+# The AMF address and the data-network address are only known after Open5GS and the iperf
+# server are up, so they are passed on the command line:
+#
+#   AMF=$(kubectl -n open5gs get svc open5gs-amf-ngap -o jsonpath='{.spec.clusterIP}')
+#   DN=$(kubectl -n open5gs get pod -l app.kubernetes.io/name=iperf-server -o jsonpath='{.items[0].status.podIP}')
+#   helm install rfsim charts/tossi-ran-rfsim-testbed -n open5gs -f examples/open5gs/testbed-values.yaml \
+#     --set global.core.amfAddr=$AMF --set tests.dataNetwork=$DN
+gnb:
+  network:
+    hostNetwork: false
+    bindAddress: ""
+
+global:
+  core:
+    plmn: "00101"
+    tac: "1"
+    sst: "1"
+    dnn: internet
+# The CU of a split gNB (with ../../charts/tossi-ran-rfsim-testbed/values-cu-du.yaml) uses the
+# same pod-network mode.
+cu:
+  network:
+    hostNetwork: false
+    bindAddress: ""

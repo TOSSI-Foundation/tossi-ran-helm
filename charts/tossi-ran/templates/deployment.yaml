@@ -1,0 +1,593 @@
+# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
+{{- include "tossi-ran.requireResources" . }}
+{{- include "tossi-ran.validateRadio" . }}
+{{- include "tossi-ran.validateNetwork" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "tossi-ran.fullname" . }}
+  labels:
+    {{- include "tossi-ran.labels" . | nindent 4 }}
+    {{- with .Values.extraLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  {{- with .Values.deploymentStrategy }}
+  strategy:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "tossi-ran.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        {{- if not .Values.o1.enable_ocudu_o1 }}
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yml") . | sha256sum }}
+        {{- end }}
+        {{- if .Values.ipsec.enabled }}
+        checksum/ipsec-config: {{ include (print $.Template.BasePath "/ipsec-configmap.yaml") . | sha256sum }}
+        {{- end }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "tossi-ran.selectorLabels" . | nindent 8 }}
+        {{- if .Values.dapp.enabled }}
+        tossi.org/dapp: "true"
+        {{- end }}
+        {{- with .Values.extraLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "tossi-ran.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.runtimeClassName }}
+      runtimeClassName: {{ . | quote }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- if .Values.network.hostNetwork }}
+      hostNetwork: true
+      {{- end }}
+      volumes:
+        {{- if .Values.ipsec.enabled }}
+        - name: ipsec-config
+          configMap:
+            name: {{ include "tossi-ran.ipsec.configmapName" . }}
+        - name: ipsec-credentials
+          secret:
+            secretName: {{ .Values.ipsec.certSecret }}
+            defaultMode: 0400
+        # The daemon writes its credentials, its socket and its scratch files somewhere.
+        # Giving it these three keeps the rest of its root filesystem read-only.
+        - name: ipsec-swanctl
+          emptyDir: {}
+        - name: ipsec-run
+          emptyDir: {}
+        - name: ipsec-tmp
+          emptyDir: {}
+        {{- end }}
+        - name: entrypoint-volume
+          configMap:
+            name: {{ include "tossi-ran.entrypointConfigmapName" . }}
+            defaultMode: 0777
+        {{- if .Values.o1.enable_ocudu_o1 }}
+        - name: o1-gnb-config
+          emptyDir:
+            sizeLimit: 2Mi
+        - name: netconf-running-config-volume
+          emptyDir:
+            sizeLimit: 2Mi
+        - name: o1-config-volume
+          configMap:
+            name: {{ include "tossi-ran.o1ConfigmapName" . }}
+            defaultMode: 0777
+        {{- if and .Values.o1.netconfServer.tls.enabled .Values.o1.netconfServer.tls.certSecret }}
+        # Production: separate server and client identities, each mounted only where needed
+        # so neither container holds the other's private key.
+        - name: netconf-tls-certs
+          secret:
+            secretName: {{ .Values.o1.netconfServer.tls.certSecret }}
+        - name: netconf-tls-client-certs
+          secret:
+            secretName: {{ required "o1.netconfServer.tls.clientCertSecret is required when certSecret is set (the o1 adapter needs client.crt/client.key/ca.crt for mutual TLS)" .Values.o1.netconfServer.tls.clientCertSecret }}
+        {{- else if .Values.o1.netconfServer.tls.enabled }}
+        # Dev/test: one shared volume. The netconf-server bootstraps a self-signed CA + server
+        # + client cert into it and the o1 adapter reads client.crt/client.key/ca.crt back out.
+        - name: netconf-tls-certs
+          emptyDir:
+            sizeLimit: 2Mi
+        {{- end }}
+        {{- if (.Values.o1.netconfServer.ssh).hostKeySecret }}
+        - name: netconf-ssh-hostkey
+          secret:
+            secretName: {{ (.Values.o1.netconfServer.ssh).hostKeySecret }}
+            defaultMode: 0400
+        - name: netconf-ssh-known-hosts
+          secret:
+            secretName: {{ (.Values.o1.netconfServer.ssh).hostKeySecret }}
+            items:
+              - key: known_hosts
+                path: known_hosts
+        {{- end }}
+        {{- else }}
+        - name: config-volume
+          configMap:
+            name: {{ include "tossi-ran.mainConfigmapName" . }}
+        {{- end }}
+        {{- if .Values.persistence.enabled }}
+          {{- if eq .Values.persistence.type "pvc" }}
+        - name: tossi-ran-logs
+          persistentVolumeClaim:
+            claimName: {{ include "tossi-ran.fullname" . }}-logs
+          {{- else if eq .Values.persistence.type "hostPath" }}
+        - name: tossi-ran-logs
+          hostPath:
+            path: {{ .Values.persistence.hostPath.path }}
+            type: {{ .Values.persistence.hostPath.type }}
+          {{- end }}
+        {{- else }}
+        - name: tossi-ran-logs
+          emptyDir: {}
+        {{- end }}
+        - name: work
+          emptyDir: {}
+        {{- if .Values.dapp.enabled }}{{- include "tossi-ran.dapp.volumes" . | nindent 8 }}{{- end }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- if and (eq .Values.radio.mode "split8") .Values.radio.split8.usb.enabled }}
+        - name: usrp-usb
+          hostPath:
+            path: {{ .Values.radio.split8.usb.hostPath }}
+            type: Directory
+        {{- end }}
+          {{- if or (and .Values.resources.limits (index .Values.resources.limits "hugepages-1Gi")) (and .Values.resources.requests (index .Values.resources.requests "hugepages-1Gi")) }}
+        - name: hugepage-1gi
+          emptyDir:
+            medium: HugePages-1Gi
+        {{- end }}
+        {{- if or (and .Values.resources.limits (index .Values.resources.limits "hugepages-2Mi")) (and .Values.resources.requests (index .Values.resources.requests "hugepages-2Mi")) }}
+        - name: hugepage-2mi
+          emptyDir:
+            medium: HugePages-2Mi
+        {{- end }}
+      {{- $resourceRequests := default dict .Values.resources.requests }}
+      {{- if or .Values.ipsec.enabled .Values.dapp.enabled }}
+      initContainers:
+      {{- end }}
+      {{- if .Values.dapp.enabled }}{{- include "tossi-ran.dapp.init" . | nindent 6 }}{{- end }}
+      {{- if .Values.ipsec.enabled }}
+      # A sidecar init container rather than an ordinary one. The kubelet starts it before
+      # the application container and stops it only after that container has gone, so the
+      # tunnel is up for the whole life of the application instead of racing it at both
+      # ends. This is what ties the feature to Kubernetes 1.29.
+        - name: ipsec
+          restartPolicy: Always
+          image: "{{ include "tossi-ran.ipsec.image" . }}"
+          imagePullPolicy: {{ .Values.ipsec.image.pullPolicy }}
+          securityContext:
+            {{- include "tossi-ran.ipsec.securityContext" . | nindent 12 }}
+          {{- with .Values.ipsec.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          command: [ "/usr/local/bin/entrypoint-ipsec.sh" ]
+          env:
+            - name: IPSEC_ENCAP
+              value: {{ if eq .Values.ipsec.encapsulation "udp" }}"yes"{{ else }}"no"{{ end }}
+            - name: IPSEC_PROTECTED_SUPERNET
+              value: {{ .Values.ipsec.protectedSupernet | quote }}
+            - name: IPSEC_CREDENTIAL_RELOAD
+              value: {{ if .Values.ipsec.credentialReload.enabled }}"yes"{{ else }}"no"{{ end }}
+            - name: IPSEC_CREDENTIAL_INTERVAL
+              value: {{ .Values.ipsec.credentialReload.intervalSeconds | quote }}
+          {{- if .Values.ipsec.startupProbe.enabled }}
+          startupProbe:
+            exec:
+              command: [ "/usr/local/bin/startup-ipsec.sh" ]
+            initialDelaySeconds: {{ .Values.ipsec.startupProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.ipsec.startupProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.ipsec.startupProbe.timeoutSeconds }}
+            failureThreshold: {{ .Values.ipsec.startupProbe.failureThreshold }}
+            successThreshold: {{ .Values.ipsec.startupProbe.successThreshold }}
+          {{- end }}
+          {{- if .Values.ipsec.readinessProbe.enabled }}
+          readinessProbe:
+            exec:
+              command: [ "/usr/local/bin/readiness-ipsec.sh" ]
+            initialDelaySeconds: {{ .Values.ipsec.readinessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.ipsec.readinessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.ipsec.readinessProbe.timeoutSeconds }}
+            failureThreshold: {{ .Values.ipsec.readinessProbe.failureThreshold }}
+            successThreshold: {{ .Values.ipsec.readinessProbe.successThreshold }}
+          {{- end }}
+          volumeMounts:
+            - name: ipsec-config
+              mountPath: /etc/ipsec-config
+              readOnly: true
+            # A drop-in beside the daemon's own configuration. subPath so the image's
+            # file next to it is left alone, and a higher number so this wins.
+            - name: ipsec-config
+              mountPath: /etc/strongswan.d/99-tossi-ran-tuning.conf
+              subPath: strongswan-tuning.conf
+              readOnly: true
+            # The private key is mounted here and nowhere else. The application container
+            # never sees it and never gains a network capability.
+            - name: ipsec-credentials
+              mountPath: /credentials
+              readOnly: true
+            - name: ipsec-swanctl
+              mountPath: /etc/swanctl
+            - name: ipsec-run
+              mountPath: /run
+            - name: ipsec-tmp
+              mountPath: /tmp
+      {{- end }}
+      containers:
+        - name: {{ .Chart.Name }}
+          tty: true
+          stdin: true
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          image: "{{ include "tossi-ran.mainImage" . }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- if and (eq .Values.radio.mode "rfsim") (ne (toString .Values.radio.rfsim.exposePort) "false") }}
+          ports:
+            - name: rfsim
+              containerPort: {{ .Values.radio.rfsim.port }}
+              protocol: TCP
+          {{- else if eq .Values.radio.mode "zmq" }}
+          ports:
+            - name: zmq
+              containerPort: {{ .Values.radio.zmq.txPort }}
+              protocol: TCP
+          {{- end }}
+          {{- $hasLimits := and .Values.resources .Values.resources.limits (gt (len .Values.resources.limits) 0) }}
+          {{- $hasRequests := and .Values.resources .Values.resources.requests (gt (len .Values.resources.requests) 0) }}
+          {{- if or $hasLimits $hasRequests .Values.sriovConfig.enabled }}
+          resources:
+            {{- if or $hasLimits .Values.sriovConfig.enabled }}
+            limits:
+              {{- if $hasLimits }}
+              {{- $res := .Values.resources }}
+              {{- $cleanRes := omit $res "enable_hugepages_1gi" "enable_hugepages_2mi" }}
+              {{- toYaml $cleanRes.limits | nindent 14 }}
+              {{- end }}
+              {{- if .Values.sriovConfig.enabled }}
+              {{ .Values.sriovConfig.extendedResourceName }}: 1
+              {{- end }}
+            {{- end }}
+            {{- if or $hasRequests .Values.sriovConfig.enabled }}
+            requests:
+              {{- if $hasRequests }}
+              {{- $res := .Values.resources }}
+              {{- $cleanRes := omit $res "enable_hugepages_1gi" "enable_hugepages_2mi" }}
+              {{- toYaml $cleanRes.requests | nindent 14 }}
+              {{- end }}
+              {{- if .Values.sriovConfig.enabled }}
+              {{ .Values.sriovConfig.extendedResourceName }}: 1
+              {{- end }}
+            {{- end }}
+          {{- end }}
+          {{- if and .Values.o1.enable_ocudu_o1 .Values.livenessProbe.enabled }}
+          # O1 mode: liveness is tied to the O1 adapter's /config-healthy endpoint.
+          livenessProbe:
+            httpGet:
+              path: /config-healthy
+              port: {{ .Values.o1.healthcheckPort }}
+            initialDelaySeconds: {{ .Values.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.livenessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.livenessProbe.timeoutSeconds }}
+            failureThreshold: {{ .Values.livenessProbe.failureThreshold }}
+            successThreshold: {{ .Values.livenessProbe.successThreshold }}
+          {{- else if and (not .Values.o1.enable_ocudu_o1) .Values.livenessProbe.enabled }}
+          livenessProbe:
+            exec:
+              command: ["pgrep", "gnb"]
+            initialDelaySeconds: {{ .Values.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.livenessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.livenessProbe.timeoutSeconds }}
+            failureThreshold: {{ .Values.livenessProbe.failureThreshold }}
+            successThreshold: {{ .Values.livenessProbe.successThreshold }}
+          {{- end }}
+          {{- if .Values.readinessProbe.enabled }}
+          readinessProbe:
+            exec:
+              command: ["pgrep", "gnb"]
+            initialDelaySeconds: {{ .Values.readinessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.readinessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.readinessProbe.timeoutSeconds }}
+            failureThreshold: {{ .Values.readinessProbe.failureThreshold }}
+            successThreshold: {{ .Values.readinessProbe.successThreshold }}
+          {{- end }}
+          env:
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: USE_EXT_CORE
+              value: {{ include "useExtCore" . }}
+            - name: HOSTNETWORK
+              value: '{{ .Values.network.hostNetwork }}'
+          {{- with .Values.network.bindAddress }}
+            - name: BIND_ADDR
+              value: {{ . | quote }}
+          {{- end }}
+          {{- if (.Values.radio.split7_2 | default dict).keepEalCpus }}
+            - name: KEEP_EAL_CPUS
+              value: "true"
+          {{- end }}
+          {{- with (index $resourceRequests "cpu") }}
+            - name: EXPECTED_CPUS
+              value: {{ . | quote }}
+          {{- end }}
+          {{- with (default .Values.service.loadBalancerIP .Values.service.advertisedAddress) }}
+            - name: LB_IP
+              value: {{ . | quote }}
+          {{- end }}
+          {{- if and .Values.sriovConfig .Values.sriovConfig.enabled }}
+            - name: RESOURCE_EXTENDED
+              value: {{ .Values.sriovConfig.extendedResourceName | quote }}
+          {{- end }}
+            - name: TOSSI_RAN_LOG_DIR
+              value: {{ .Values.persistence.mountPath | quote }}
+            - name: TOSSI_RAN_WORK_DIR
+              value: /run/tossi-ran
+          {{- if .Values.persistence.enabled }}
+            - name: PRESERVE_OLD_LOGS
+              value: {{ .Values.persistence.preserveOldLogs | quote }}
+          {{- end }}
+          {{- if .Values.dapp.enabled }}{{- include "tossi-ran.dapp.env" . | nindent 12 }}{{- end }}
+            - name: ENABLE_OCUDU_O1
+              value: '{{ default false .Values.o1.enable_ocudu_o1 }}'
+          {{- if .Values.o1.enable_ocudu_o1 }}
+            - name: O1_HEALTHCHECK_PORT
+              value: {{ .Values.o1.healthcheckPort | quote }}
+          {{- end }}
+          command:
+            {{- toYaml .Values.initCommand | nindent 12 }}
+          args: [ "/bin/bash", "-c", "{{ include "tossi-ran.dapp.prestart" . }}/etc/entrypoint/entrypoint-tossi-ran.sh /etc/config/gnb-config.yml" ]
+          volumeMounts:
+            - name: entrypoint-volume
+              mountPath: /etc/entrypoint
+            {{- if .Values.o1.enable_ocudu_o1 }}
+            - name: o1-gnb-config
+              mountPath: /etc/config/
+            {{- else }}
+            - name: config-volume
+              mountPath: /etc/config/
+            {{- end }}
+            - name: tossi-ran-logs
+              mountPath: {{ .Values.persistence.mountPath }}
+            - name: work
+              mountPath: /run/tossi-ran
+            {{- if .Values.dapp.enabled }}{{- include "tossi-ran.dapp.mounts" . | nindent 12 }}{{- end }}
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+            {{- if and (eq .Values.radio.mode "split8") .Values.radio.split8.usb.enabled }}
+            - name: usrp-usb
+              mountPath: /dev/bus/usb
+            {{- end }}
+            {{- if or (and .Values.resources.limits (index .Values.resources.limits "hugepages-1Gi")) (and .Values.resources.requests (index .Values.resources.requests "hugepages-1Gi")) }}
+            - name: hugepage-1gi
+              mountPath: /hugepages-1Gi
+            {{- end }}
+            {{- if or (and .Values.resources.limits (index .Values.resources.limits "hugepages-2Mi")) (and .Values.resources.requests (index .Values.resources.requests "hugepages-2Mi")) }}
+            - name: hugepage-2mi
+              mountPath: /hugepages-2Mi
+            {{- end }}
+        {{- if .Values.dapp.enabled }}{{- include "tossi-ran.dapp.sidecars" . | nindent 8 }}{{- end }}
+        {{- range .Values.sidecars }}
+        - name: {{ .name }}
+          image: {{ .image | quote }}
+          imagePullPolicy: IfNotPresent
+          {{- with .args }}
+          args: {{ toJson . }}
+          {{- end }}
+          {{- with .env }}
+          env:
+            {{- range $k, $v := . }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          {{- end }}
+        {{- end }}
+        {{- if .Values.o1.enable_ocudu_o1 }}
+        {{- $adapterFileLog := (.Values.o1.o1Adapter.fileLog).enabled }}
+        {{- $adapterLogFile := printf "%s/%s" .Values.persistence.mountPath ((.Values.o1.o1Adapter.fileLog).filename | default "o1-adapter.log") }}
+        - name: ocudu-o1-adapter
+          securityContext:
+            {{- toYaml .Values.o1.o1Adapter.securityContext | nindent 12 }}
+          image: "{{ template "tossi-ran.o1.o1Adapter.image" .Values.o1.o1Adapter.image }}"
+          imagePullPolicy: {{ .Values.o1.o1Adapter.image.pullPolicy }}
+          resources:
+            {{- toYaml .Values.o1.o1Adapter.resources | nindent 12 }}
+          {{- if (.Values.o1.netconfServer.ssh).hostKeySecret }}
+          env:
+            # Verifying the host key makes the adapter read an ssh_config, which looks up
+            # the login name; the pod's uid has no passwd entry in the adapter image.
+            - name: LOGNAME
+              value: o1-adapter
+          {{- end }}
+          {{- if $adapterFileLog }}
+          # Tee the adapter's output onto the shared log volume. The adapter timestamps
+          # its own lines, so they are copied verbatim. Handing the flags to the shell as
+          # positional parameters ("$0" is the script, "$@" the flags) keeps the list
+          # below identical for both invocations.
+          command: [ "/bin/sh", "-c" ]
+          {{- else }}
+          command: [ "/usr/local/bin/python3" ]
+          {{- end }}
+          args:
+            {{- if $adapterFileLog }}
+            # -u line-flushes the stream now that stdout is a pipe and not the pod log.
+            - exec /usr/local/bin/python3 -u "$0" "$@" 2>&1 | tee -a {{ $adapterLogFile | quote }}
+            {{- end }}
+            - "/usr/src/app/src/o1_adapter.py"
+            - "--netconf_host"
+            - {{ .Values.o1.netconfServerAddr }}
+            - "--netconf_port"
+            - {{ .Values.o1.o1Port | quote }}
+            - "--ves_host"
+            - {{ .Values.o1.ves.host | quote }}
+            - "--ves_port"
+            - {{ .Values.o1.ves.port | quote }}
+            - "--ves_username"
+            - {{ .Values.o1.ves.username | quote }}
+            - "--ves_password"
+            - {{ .Values.o1.ves.password | quote }}
+            - "--ves_scheme"
+            - {{ .Values.o1.ves.scheme | quote }}
+            - "--ws_host"
+            - {{ .Values.o1.ws.host | quote }}
+            - "--ws_port"
+            - {{ .Values.o1.ws.port | quote }}
+            {{- if .Values.o1.oamIpv4Address }}
+            - "--oam_ipv4_address"
+            - {{ .Values.o1.oamIpv4Address | quote }}
+            {{- end }}
+            - "--loglevel"
+            - {{ .Values.o1.log_level | quote }}
+            - "--config"
+            - "/etc/config/gnb-config.yml"
+            - "--template"
+            - "gnb.yaml"
+            {{- if .Values.o1.netconfServer.tls.enabled }}
+            - "--netconf_tls"
+            - "--netconf_tls_port"
+            - "6513"
+            - "--netconf_tls_cert_dir"
+            - "/etc/netconf-tls-client"
+            {{- end }}
+            {{- if (.Values.o1.netconfServer.ssh).hostKeySecret }}
+            - "--netconf_hostkey_verify"
+            - "--netconf_known_hosts"
+            - "/etc/netconf-ssh/known_hosts"
+            {{- end }}
+          volumeMounts:
+            - name: o1-gnb-config
+              mountPath: /etc/config
+            {{- if $adapterFileLog }}
+            # Shared log volume (same as the ocu binary logs) so the adapter's
+            # output persists alongside them.
+            - name: tossi-ran-logs
+              mountPath: {{ .Values.persistence.mountPath }}
+            {{- end }}
+            {{- if .Values.o1.netconfServer.tls.enabled }}
+            - name: {{ if .Values.o1.netconfServer.tls.certSecret }}netconf-tls-client-certs{{ else }}netconf-tls-certs{{ end }}
+              mountPath: /etc/netconf-tls-client
+              readOnly: true
+            {{- end }}
+            {{- if (.Values.o1.netconfServer.ssh).hostKeySecret }}
+            - name: netconf-ssh-known-hosts
+              mountPath: /etc/netconf-ssh
+              readOnly: true
+            {{- end }}
+        - name: netconf-server
+          securityContext:
+            {{- toYaml .Values.o1.netconfServer.securityContext | nindent 12 }}
+          image: "{{ template "tossi-ran.o1.netconfServer.image" .Values.o1.netconfServer.image }}"
+          imagePullPolicy: {{ .Values.o1.netconfServer.image.pullPolicy }}
+          resources:
+            {{- toYaml .Values.o1.netconfServer.resources | nindent 12 }}
+          ports:
+            - name: netconf
+              containerPort: {{ .Values.o1.o1Port }}
+              protocol: TCP
+            {{- if .Values.o1.netconfServer.tls.enabled }}
+            - name: netconf-tls
+              containerPort: 6513
+              protocol: TCP
+            {{- end }}
+          {{- if (.Values.o1.netconfServer.ssh).username }}
+          env:
+            # ietf-ssh-server local user with password authentication (RFC 9644),
+            # created by the image's setup_ssh_user.sh for clients that only implement
+            # the SSH "password" method. The password comes from the Secret via
+            # secretKeyRef, so it never appears in the pod spec.
+            - name: NETCONF_SSH_USERNAME
+              value: {{ .Values.o1.netconfServer.ssh.username | quote }}
+            - name: NETCONF_SSH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "tossi-ran.netconfSshCredentialsSecretName" . }}
+                  key: password
+          {{- end }}
+          {{- if (.Values.o1.netconfServer.fileLog).enabled }}
+          {{- $entrypointFlags := "" }}
+          {{- if .Values.o1.netconfServer.tls.enabled }}
+          {{- $entrypointFlags = "--enable-tls --tls-cert-dir /etc/netconf-tls" }}
+          {{- end }}
+          {{- if (.Values.o1.netconfServer.ssh).hostKeySecret }}
+          {{- $entrypointFlags = printf "%s --ssh-hostkey-dir /etc/netconf-ssh" $entrypointFlags }}
+          {{- end }}
+          {{- $ncLogFile := printf "%s/%s" .Values.persistence.mountPath (.Values.o1.netconfServer.fileLog.filename | default "netconf.log") }}
+          command: [ "/bin/sh", "-c" ]
+          args:
+            - >-
+              /usr/local/bin/entrypoint.sh --config gnb --custom-config /etc/netconf/o1-config.xml {{ $entrypointFlags }} 2>&1
+              | while IFS= read -r line || [ -n "$line" ]; do printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$line"; done
+              | tee -a {{ $ncLogFile | quote }}
+          {{- else }}
+          command: [ "/usr/local/bin/entrypoint.sh" ]
+          args:
+            - "--config"
+            - "gnb"
+            - "--custom-config"
+            - "/etc/netconf/o1-config.xml"
+            {{- if .Values.o1.netconfServer.tls.enabled }}
+            - "--enable-tls"
+            - "--tls-cert-dir"
+            - "/etc/netconf-tls"
+            {{- end }}
+            {{- if (.Values.o1.netconfServer.ssh).hostKeySecret }}
+            - "--ssh-hostkey-dir"
+            - "/etc/netconf-ssh"
+            {{- end }}
+          {{- end }}
+          volumeMounts:
+            - name: o1-config-volume
+              mountPath: /etc/netconf
+            - name: netconf-running-config-volume
+              mountPath: /etc/netconf-running
+            {{- if .Values.o1.netconfServer.tls.enabled }}
+            - name: netconf-tls-certs
+              mountPath: /etc/netconf-tls
+              {{- if .Values.o1.netconfServer.tls.certSecret }}
+              readOnly: true
+              {{- end }}
+            {{- end }}
+            {{- if (.Values.o1.netconfServer.ssh).hostKeySecret }}
+            - name: netconf-ssh-hostkey
+              mountPath: /etc/netconf-ssh
+              readOnly: true
+            {{- end }}
+            {{- if (.Values.o1.netconfServer.fileLog).enabled }}
+            # Shared log volume (same as the ocu binary logs) so the timestamped
+            # netconf-server output persists alongside them.
+            - name: tossi-ran-logs
+              mountPath: {{ .Values.persistence.mountPath }}
+            {{- end }}
+        {{- end }}
+      dnsPolicy: ClusterFirstWithHostNet
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

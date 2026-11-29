@@ -1,0 +1,155 @@
+# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
+{{- include "ru-emulator.validate" . }}
+{{- $cfg := fromYaml (index .Values.config "ru_emulator.yml") }}
+{{- $dpdk := hasKey $cfg "dpdk" }}
+{{- $resourceRequests := default dict .Values.resources.requests }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ru-emulator.fullname" . }}
+  labels:
+    {{- include "ru-emulator.labels" . | nindent 4 }}
+    {{- with .Values.extraLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  # One emulator owns the fronthaul port: never run an old and a new pod at once.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "ru-emulator.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "ru-emulator.selectorLabels" . | nindent 8 }}
+        {{- with .Values.extraLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.runtimeClassName }}
+      runtimeClassName: {{ . | quote }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      hostNetwork: {{ .Values.network.hostNetwork }}
+      {{- if .Values.network.hostNetwork }}
+      dnsPolicy: ClusterFirstWithHostNet
+      {{- end }}
+      volumes:
+        - name: config-volume
+          configMap:
+            name: {{ include "ru-emulator.configmapName" . }}
+            items:
+              - key: ru_emulator.yaml
+                path: ru_emulator.yaml
+        - name: entrypoint-volume
+          configMap:
+            name: {{ include "ru-emulator.configmapName" . }}
+            defaultMode: 0755
+            items:
+              - key: entrypoint.sh
+                path: entrypoint.sh
+        {{- if .Values.persistence.enabled }}
+        - name: logs-volume
+          {{- if eq .Values.persistence.type "pvc" }}
+          persistentVolumeClaim:
+            claimName: {{ include "ru-emulator.fullname" . }}-logs
+          {{- else }}
+          hostPath:
+            path: {{ .Values.persistence.hostPath.path }}
+            type: {{ .Values.persistence.hostPath.type }}
+          {{- end }}
+        {{- end }}
+        {{- if $dpdk }}
+        - name: hugepage-1gi
+          emptyDir:
+            medium: HugePages-1Gi
+        {{- end }}
+      containers:
+        - name: ru-emulator
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- $res := deepCopy (.Values.resources | default dict) }}
+          {{- if and .Values.sriovConfig.enabled (not .Values.network.hostNetwork) }}
+          {{- $limits := default dict $res.limits }}
+          {{- $requests := default dict $res.requests }}
+          {{- $_ := set $limits .Values.sriovConfig.extendedResourceName (toString .Values.sriovConfig.vfCount) }}
+          {{- $_ := set $requests .Values.sriovConfig.extendedResourceName (toString .Values.sriovConfig.vfCount) }}
+          {{- $_ := set $res "limits" $limits }}
+          {{- $_ := set $res "requests" $requests }}
+          {{- end }}
+          {{- with $res }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          env:
+            {{- if .Values.sriovConfig.enabled }}
+            - name: RESOURCE_EXTENDED
+              value: {{ .Values.sriovConfig.extendedResourceName | quote }}
+            {{- end }}
+            # Timestamped log directories only make sense on a volume that outlives the pod.
+            - name: RU_PRESERVE_LOGS
+              value: {{ and .Values.persistence.enabled .Values.persistence.preserveOldLogs | quote }}
+            {{- with (index $resourceRequests "cpu") }}
+            - name: EXPECTED_CPUS
+              value: {{ . | quote }}
+            {{- end }}
+          {{- if .Values.livenessProbe.enabled }}
+          livenessProbe:
+            exec:
+              command: ["pgrep", "-x", "ru_emulator"]
+            initialDelaySeconds: {{ .Values.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.livenessProbe.periodSeconds }}
+            failureThreshold: {{ .Values.livenessProbe.failureThreshold }}
+          {{- end }}
+          {{- if .Values.readinessProbe.enabled }}
+          readinessProbe:
+            exec:
+              command: ["pgrep", "-x", "ru_emulator"]
+            initialDelaySeconds: {{ .Values.readinessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.readinessProbe.periodSeconds }}
+            failureThreshold: {{ .Values.readinessProbe.failureThreshold }}
+          {{- end }}
+          volumeMounts:
+            - name: config-volume
+              mountPath: /etc/config
+            - name: entrypoint-volume
+              mountPath: /entrypoint
+            {{- if .Values.persistence.enabled }}
+            - name: logs-volume
+              mountPath: {{ .Values.persistence.mountPath }}
+            {{- end }}
+            {{- if $dpdk }}
+            - name: hugepage-1gi
+              mountPath: /hugepages-1Gi
+            {{- end }}
+          command: [ "/entrypoint/entrypoint.sh" ]
+          args: [ "/etc/config/ru_emulator.yaml" ]
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

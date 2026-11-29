@@ -1,0 +1,11 @@
+# Governing Service of the StatefulSet. UEs expose no ports: they only dial the gNB.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "oai-nrue.fullname" . }}
+  labels:
+    {{- include "oai-nrue.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "oai-nrue.selectorLabels" . | nindent 4 }}

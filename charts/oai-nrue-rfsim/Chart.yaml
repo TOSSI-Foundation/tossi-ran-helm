@@ -1,0 +1,23 @@
+# Simulated 5G UEs (OAI nr-uesoftmodem over rfsimulator) for the tossi-ran chart (radio.mode rfsim).
+# Layout and conventions follow ocudu-gnb (gitlab.com/ocudu/ocudu_elements/ocudu_helm).
+apiVersion: v2
+name: oai-nrue-rfsim
+description: Simulated 5G NR UEs (OAI nr-uesoftmodem over rfsimulator), one pod per UE, for testing a TOSSI RAN gNB without radio hardware
+kubeVersion: ">= 1.24.0-0"
+home: https://tossi.org/docs/ran-integration/rfsim-testbed/
+sources:
+- https://github.com/TOSSI-Foundation/OAI-RAN/tree/rfsim_ocudu
+keywords:
+- oai
+- 5g
+- ue
+- nrue
+- rfsimulator
+- simulation
+- testing
+annotations:
+  artifacthub.io/category: networking
+  artifacthub.io/prerelease: "true"
+type: application
+version: 0.1.0
+appVersion: "rfsim_ocudu-595e3af"

@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
+# Derived from ru-emulator 2.5.3 (gitlab.com/ocudu/ocudu_elements/ocudu_helm @ 1e934ea). Adds
+# raw-socket fronthaul on a host interface (no DPDK NIC needed) and takes the emulator config
+# as free-form YAML, so every option of the OCUDU-RAN emulator is available (real PRACH
+# preamble injection, SRS replay).
+apiVersion: v2
+name: tossi-ran-ru-emulator
+description: TOSSI RAN O-RU emulator for testing a split 7.2x gNB (tossi-ran radio.mode split7_2) over Open Fronthaul, on a DPDK NIC or a plain host interface
+kubeVersion: ">= 1.24.0-0"
+icon: https://gitlab.com/ocudu/ocudu_elements/ocudu_helm/-/raw/main/docs/logo.png
+home: https://gitlab.com/ocudu/ocudu_elements/ocudu_helm
+sources:
+- https://github.com/TOSSI-Foundation/OCUDU-RAN
+- https://gitlab.com/ocudu/ocudu_elements/ocudu_helm
+keywords:
+- tossi-ran
+- ru
+- oru
+- radio-unit
+- emulator
+- openfronthaul
+- split-7.2
+- testing
+annotations:
+  artifacthub.io/category: networking
+  artifacthub.io/license: BSD-3-Clause-Open-MPI
+  artifacthub.io/operator: "false"
+  artifacthub.io/prerelease: "true"
+  ocudu.io/upstream-chart: "ru-emulator 2.5.3 (ocudu_helm 1e934ea)"
+type: application
+version: 0.1.0
+appVersion: "dev_26_10-0fc9ea0"

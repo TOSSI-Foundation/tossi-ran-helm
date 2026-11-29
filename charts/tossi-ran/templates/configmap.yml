@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
+{{- if .Values.o1.enable_ocudu_o1 }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "tossi-ran.o1ConfigmapName" . }}
+data:
+  {{- .Values.o1Config | toYaml | nindent 2 }}
+{{- else }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "tossi-ran.mainConfigmapName" . }}
+data:
+  gnb-config.yml: |-
+    {{- include "tossi-ran.renderedConfig" . | nindent 4 }}
+{{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "tossi-ran.entrypointConfigmapName" . }}
+data:
+  entrypoint-tossi-ran.sh: {{ tpl (.Files.Get "resources/entrypoint.sh") . | quote | default 000 }}

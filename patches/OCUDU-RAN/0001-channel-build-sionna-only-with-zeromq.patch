@@ -1,0 +1,11 @@
+diff --git a/lib/channel/CMakeLists.txt b/lib/channel/CMakeLists.txt
+index 9ad2df7..de4dbea 100644
+--- a/lib/channel/CMakeLists.txt
++++ b/lib/channel/CMakeLists.txt
+@@ -1 +1,5 @@
+-add_subdirectory(sionna)
++# The Sionna channel receives its channel impulse responses over ZeroMQ, and its only
++# consumer (lib/radio/sionna) is built only when ZeroMQ is found.
++if (ZEROMQ_FOUND)
++    add_subdirectory(sionna)
++endif (ZEROMQ_FOUND)

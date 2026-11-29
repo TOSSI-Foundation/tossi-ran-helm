@@ -1,0 +1,39 @@
+{{- if and .Values.f1uService.enabled (not .Values.network.hostNetwork) }}
+
+# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "tossi-ran-cu.fullname" . }}-f1u
+  labels:
+    {{- include "tossi-ran-cu.labels" . | nindent 4 }}
+    app.kubernetes.io/component: f1u
+spec:
+  type: {{ .Values.f1uService.type | default "ClusterIP" }}
+  {{- if eq (.Values.f1uService.type | default "ClusterIP") "LoadBalancer" }}
+  {{- if .Values.f1uService.loadBalancerIP }}
+  loadBalancerIP: {{ .Values.f1uService.loadBalancerIP }}
+  {{- end }}
+  {{- if .Values.f1uService.loadBalancerClass }}
+  loadBalancerClass: {{ .Values.f1uService.loadBalancerClass }}
+  {{- end }}
+  {{- with .Values.f1uService.externalTrafficPolicy }}
+  externalTrafficPolicy: {{ . }}
+  {{- end }}
+  {{- end }}
+  {{- with .Values.f1uService.sessionAffinity }}
+  sessionAffinity: {{ . }}
+  {{- end }}
+  ports:
+    - name: f1u
+      port: {{ .Values.f1uService.port }}
+      targetPort: {{ .Values.f1uService.targetPort }}
+      protocol: UDP
+      {{- if .Values.f1uService.nodePort }}
+      nodePort: {{ .Values.f1uService.nodePort }}
+      {{- end }}
+  selector:
+    {{- include "tossi-ran-cu.selectorLabels" . | nindent 4 }}
+{{- end }}

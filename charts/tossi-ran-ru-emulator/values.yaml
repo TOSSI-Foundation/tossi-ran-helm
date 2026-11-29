@@ -1,0 +1,162 @@
+# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
+# -- Number of replicas. One emulator per fronthaul port; keep 1.
+replicaCount: 1
+
+image:
+  # -- Container image with /usr/local/bin/ru_emulator. The tossi-ran image ships it next to
+  # the gNB (images/tossi-ran/Dockerfile).
+  repository: localhost/tossi-ran
+  # -- Image pull policy. `IfNotPresent`, because the default image is imported locally
+  pullPolicy: IfNotPresent
+  # -- Image tag. Always quote in values files.
+  tag: "ubuntu-24.04-avx2-0fc9ea0"
+
+# -- Image pull secrets for private registries
+imagePullSecrets: []
+
+# -- Override the name of the chart
+nameOverride: ""
+
+# -- Override the full name of resources
+fullnameOverride: ""
+
+configmap:
+  # -- ConfigMap name override
+  nameOverride: ""
+
+# -- Additional pod annotations
+podAnnotations: {}
+
+# -- RuntimeClass for the pod
+runtimeClassName: ""
+
+# -- Extra labels on the Deployment and pod
+extraLabels: {}
+
+# -- Pod-level security context. Root: on a plain host interface the emulator sends and
+# receives with raw sockets, which a non-root process cannot be given in Kubernetes (the
+# binary's file capabilities do not include NET_RAW/NET_ADMIN). For the upstream DPDK
+# shape (SR-IOV VF, non-root) use runAsNonRoot true / runAsUser 1000 and drop NET_*.
+podSecurityContext:
+  runAsNonRoot: false
+  runAsUser: 0
+  runAsGroup: 0
+  fsGroup: 0
+
+# -- Container security context. NET_RAW for the raw socket, NET_ADMIN for the interface
+# MTU (the emulator sets 9000) and promiscuous mode, SYS_NICE for its real-time threads.
+securityContext:
+  allowPrivilegeEscalation: true
+  privileged: false
+  capabilities:
+    drop: ["ALL"]
+    add:
+      - SYS_NICE
+      - IPC_LOCK
+      - NET_RAW
+      - NET_ADMIN
+
+# -- Resources. The emulator's timing and Ethernet threads busy-poll: give it two cores.
+resources:
+  requests:
+    cpu: 2
+    memory: 2Gi
+  limits:
+    cpu: 2
+    memory: 2Gi
+
+# -- Node selector, e.g. the node that has the fronthaul port
+nodeSelector: {}
+
+# -- Tolerations
+tolerations: []
+
+# -- Affinity
+affinity: {}
+
+network:
+  # -- Use the host's network namespace, and so its fronthaul interface. Required for a
+  # plain host interface (`network_interface` in config is a host interface name); with
+  # SR-IOV the VF is passed into the pod instead.
+  hostNetwork: true
+
+# -- SR-IOV VF for DPDK, as in the upstream chart. Needs a `dpdk` section with `eal_args` in
+# config; the entrypoint then writes the VF's PCI address and MAC into the cell.
+sriovConfig:
+  enabled: false
+  extendedResourceName: "intel.com/intel_sriov_netdevice"
+  vfCount: 1
+
+# -- Liveness: the emulator process is running
+livenessProbe:
+  enabled: true
+  initialDelaySeconds: 10
+  periodSeconds: 30
+  failureThreshold: 3
+
+# -- Readiness: the emulator process is running
+readinessProbe:
+  enabled: true
+  initialDelaySeconds: 5
+  periodSeconds: 5
+  failureThreshold: 6
+
+# -- Log storage. Off: the emulator logs to stdout (`kubectl logs`), including its
+# per-second KPI table.
+persistence:
+  enabled: false
+  # -- `pvc` or `hostPath`
+  type: hostPath
+  pvc:
+    storageClassName: ""
+    accessMode: ReadWriteOnce
+    size: 10Gi
+  hostPath:
+    path: "/mnt/debugging-logs"
+    type: DirectoryOrCreate
+  # -- Where the volume is mounted; point `log.filename` in config into it
+  mountPath: "/var/log/tossi-ran"
+  # -- Keep each run's logs in a timestamped directory
+  preserveOldLogs: true
+
+# -- Emulator configuration (the OCUDU-RAN ru_emulator schema), mounted as
+# /etc/config/ru_emulator.yaml. One entry in ru_emu.cells per emulated O-RU.
+#
+# The default is the counterpart of tossi-ran's values-split7_2-ru-emulator.yaml: the RU end
+# (ofh-ru) of the veth pair that tools/ofh-veth.sh creates, 20 MHz, one antenna, VLAN 5, BFP
+# 9 bit, eAxC 0 (PRACH on eAxC 4), and a real PRACH format B4 preamble (root 1, preamble 0)
+# for the gNB to detect. The t2a_* reception windows contain the gNB's t1a_* transmit windows with room on
+# both sides. Change both sides together.
+config:
+  ru_emulator.yml: |-
+    log:
+      filename: stdout
+      level: warning
+
+    ru_emu:
+      cells:
+        - bandwidth: 20
+          network_interface: ofh-ru
+          ru_mac_addr: 02:00:00:00:00:02
+          du_mac_addr: 02:00:00:00:00:01
+          vlan_tag: 5
+          enable_promiscuous: false
+          dl_port_id: [0]
+          ul_port_id: [0]
+          prach_port_id: [4]
+          compr_method_ul: bfp
+          compr_bitwidth_ul: 9
+          t2a_max_cp_dl: 600
+          t2a_min_cp_dl: 50
+          t2a_max_cp_ul: 600
+          t2a_min_cp_ul: 50
+          t2a_max_up: 500
+          t2a_min_up: 20
+          prach_format: short
+          prach_inject_real_preamble: true
+          prach_root_sequence_index: 1
+          prach_zero_correlation_zone: 0
+          prach_preamble_index: 0
+          prach_start_prb: 0

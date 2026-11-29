@@ -1,0 +1,582 @@
+# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
+# -- Container image configuration
+image:
+  # -- Container image repository
+  # See https://gitlab.com/ocudu/ocudu/container_registry for available images
+  repository: registry.gitlab.com/ocudu/ocudu/images/cu
+  # -- Image pull policy. `Always`, because the default tag moves
+  pullPolicy: Always
+  # -- Image tag, `ubuntu-24.04-<avx512|avx2|neon>-latest`: the newest nightly build. Pin a
+  # `-<date>_<commit>` or `-<date>_<commit>-stable` tag in production. Pick the CPU variant
+  # the node supports. Always quote in values files.
+  tag: "ubuntu-24.04-avx2-latest"
+
+# -- Image pull secrets for private registries
+imagePullSecrets: []
+
+# -- Override the name of the chart
+nameOverride: ""
+
+# -- Override the full name of resources
+fullnameOverride: ""
+
+# -- ConfigMap name overrides
+configmap:
+  main: { nameOverride: "" }
+  # -- O1 adapter configuration ConfigMap name override
+  o1: { nameOverride: "" }
+  # -- Entrypoint script ConfigMap name override
+  entrypoint: { nameOverride: "" }
+
+# -- Service account configuration
+# The chart always creates a ServiceAccount for the CU pod, named after the
+# release, so the pod never runs as the namespace's default account. Nothing in
+# the pod (entrypoint.sh, the ocu binary) uses the Kubernetes API, so the token
+# is never mounted and no Role or RoleBinding is created.
+serviceAccount:
+  # -- Additional service account annotations, e.g. a cloud identity binding
+  # @default -- `{}` (no annotations)
+  annotations: {}
+
+# -- Pod Disruption Budget configuration
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 0
+  unhealthyPodEvictionPolicy: AlwaysAllow
+
+# -- Additional pod annotations
+podAnnotations: {}
+
+# -- Extra labels applied to the Deployment and Pod template
+extraLabels: {}
+
+# -- DU liveness probe configuration.
+livenessProbe:
+  enabled: true
+  initialDelaySeconds: 90
+  periodSeconds: 30
+  timeoutSeconds: 1
+  failureThreshold: 3
+  successThreshold: 1
+
+# -- DU readiness probe configuration.
+readinessProbe:
+  enabled: true
+  initialDelaySeconds: 15
+  periodSeconds: 5
+  timeoutSeconds: 1
+  failureThreshold: 30
+  successThreshold: 1
+
+# -- Pod-level security context. Runs the container as a non-root user by default.
+# The sysctl lets the non-root netconf-server listen on o1Port (830). Kubernetes rejects
+# net.* sysctls with hostNetwork: true.
+# @default -- see below
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  sysctls:
+    - name: net.ipv4.ip_unprivileged_port_start
+      value: "0"
+
+# -- Container-level security context.
+# The image bakes SYS_NICE and PERFMON into /usr/local/bin/ocu as
+# permitted-only file capabilities (setcap cap_sys_nice,cap_perfmon+p); ocu
+# starts with whichever of them the container grants. See values.yaml.
+securityContext:
+  allowPrivilegeEscalation: true
+  privileged: false
+  capabilities:
+    drop: ["ALL"]
+    add:
+      - SYS_NICE
+
+# -- Resource requests and limits. Required: requests and limits must each set cpu and memory.
+resources: {}
+
+# -- Network configuration
+network:
+  # -- Enable host network mode
+  # false (default): Uses CNI network (NetworkPolicy supported)
+  # true: Uses host network namespace directly (NetworkPolicy NOT supported)
+  # @default -- `false`
+  hostNetwork: false
+
+# -- Node selector for pod assignment
+nodeSelector: {}
+
+# -- Tolerations for pod assignment
+tolerations: {}
+
+# -- Pod affinity configuration
+affinity: {}
+
+# -- Metrics service configuration
+# Exposes CU metrics endpoint for Telegraf collection
+metricsService:
+  # -- Enable metrics service
+  enabled: false
+
+  # -- Service type (ClusterIP, NodePort, or LoadBalancer)
+  # @default -- `ClusterIP`
+  type: ClusterIP
+
+  # -- LoadBalancer IP address (optional, when type is LoadBalancer)
+  # @default -- `""` (auto-assign)
+  loadBalancerIP: ""
+
+  # -- LoadBalancer class (optional, for clusters with multiple LB implementations)
+  # @default -- `""` (use default)
+  loadBalancerClass: ""
+
+  # -- External traffic policy (Cluster or Local)
+  # @default -- `Cluster`
+  externalTrafficPolicy: Cluster
+
+  # -- Session affinity (None or ClientIP)
+  # @default -- `None`
+  sessionAffinity: None
+
+  # -- NodePort (optional, only used when type is NodePort)
+  # @default -- `""` (auto-assign)
+  nodePort: ""
+
+  # -- Service port (must match the port in cu-config.yml)
+  port: 8001
+
+  # -- Target port (container port)
+  targetPort: 8001
+
+# -- Service for N2 interface (NGAP - SCTP:38412 to AMF)
+n2Service:
+  # -- Enable N2 service
+  enabled: true
+  # -- Service type (ClusterIP, NodePort, or LoadBalancer)
+  # @default -- `ClusterIP`
+  type: ClusterIP
+  # -- LoadBalancer IP address (optional)
+  loadBalancerIP: ""
+  # -- LoadBalancer class (optional)
+  loadBalancerClass: ""
+  # -- External traffic policy (Cluster or Local)
+  externalTrafficPolicy: Cluster
+  # -- Session affinity (None or ClientIP)
+  sessionAffinity: None
+  # -- Service port
+  port: 38412
+  # -- NodePort (optional, only used when type is NodePort)
+  nodePort: ""
+
+# -- Service for N3 interface (NGU/GTP-U - UDP:2152 to UPF)
+n3Service:
+  # -- Enable N3 service
+  enabled: true
+  # -- Service type (ClusterIP, NodePort, or LoadBalancer)
+  # @default -- `ClusterIP`
+  type: ClusterIP
+  # -- IP addresses routed to this Service by the surrounding network
+  externalIPs: []
+  # -- Address advertised by the CU to the core while it binds to the pod IP
+  advertisedAddress: ""
+  # -- LoadBalancer IP address (optional)
+  loadBalancerIP: ""
+  # -- LoadBalancer class (optional)
+  loadBalancerClass: ""
+  # -- External traffic policy (Cluster or Local)
+  externalTrafficPolicy: Cluster
+  # -- Session affinity (None or ClientIP)
+  sessionAffinity: None
+  # -- Service port
+  port: 2152
+  # -- NodePort (optional, only used when type is NodePort)
+  nodePort: ""
+
+# -- Service for F1-C interface (F1AP - SCTP:38472 to DU)
+f1cService:
+  # -- Enable F1-C service
+  enabled: true
+  # -- Service type (ClusterIP, NodePort, or LoadBalancer)
+  # @default -- `ClusterIP`
+  type: ClusterIP
+  # -- LoadBalancer IP address (optional)
+  loadBalancerIP: ""
+  # -- LoadBalancer class (optional)
+  loadBalancerClass: ""
+  # -- External traffic policy (Cluster or Local)
+  externalTrafficPolicy: Cluster
+  # -- Session affinity (None or ClientIP)
+  sessionAffinity: None
+  # -- Service port
+  port: 38472
+  # -- NodePort (optional, only used when type is NodePort)
+  nodePort: ""
+
+# -- Service for F1-U interface (GTP-U - UDP:2152→2151 to DU, hostNetwork=false only)
+# Maps external UDP:2152 to pod UDP:2151 so F1-U and NGU can coexist on the same pod IP.
+# Must match cu_up.f1u.bind_port in the config.
+f1uService:
+  # -- Enable F1-U service (only rendered when network.hostNetwork is false)
+  enabled: true
+  # -- Service type (ClusterIP, NodePort, or LoadBalancer)
+  # @default -- `ClusterIP`
+  type: ClusterIP
+  # -- LoadBalancer IP address (optional)
+  loadBalancerIP: ""
+  # -- LoadBalancer class (optional)
+  loadBalancerClass: ""
+  # -- External traffic policy (Cluster or Local)
+  externalTrafficPolicy: Cluster
+  # -- Session affinity (None or ClientIP)
+  sessionAffinity: None
+  # -- External port (what the DU connects to)
+  port: 2152
+  # -- Container target port (must match cu_up.f1u.bind_port in the config)
+  targetPort: 2151
+  # -- NodePort (optional, only used when type is NodePort)
+  nodePort: ""
+
+# -- NetworkPolicy configuration
+# Restricts network traffic to/from the CU pod for enhanced security
+# IMPORTANT: NetworkPolicy only works when network.hostNetwork is false
+networkPolicy:
+  # -- Enable NetworkPolicy
+  # Only effective when network.hostNetwork is false
+  # @default -- `false`
+  enabled: false
+
+  # -- Ingress rules (incoming traffic to CU)
+  ingress:
+    # -- Allow traffic from 5G core (N2/N3 interfaces)
+    fiveGCore:
+      # -- Enable 5G core ingress
+      # @default -- `true`
+      enabled: true
+      # -- Source selectors for 5G core traffic
+      from:
+        - ipBlock:
+            cidr: 10.0.0.0/8  # Adjust for your network CIDR
+
+    # -- Allow traffic from DU (F1-C/F1-U interfaces)
+    du:
+      # -- Enable DU ingress
+      # @default -- `true`
+      enabled: true
+      # -- Source selectors for DU traffic
+      from:
+        - podSelector:
+            matchLabels:
+              app: tossi-ran-du
+        - ipBlock:
+            cidr: 10.0.0.0/8  # Adjust for your network CIDR
+
+    # -- Allow traffic from monitoring systems
+    monitoring:
+      # -- Enable monitoring ingress
+      # @default -- `true`
+      enabled: true
+      # -- Source selectors for monitoring traffic
+      from:
+        - namespaceSelector:
+            matchLabels:
+              name: monitoring
+        - podSelector:
+            matchLabels:
+              app: telegraf
+
+    # -- Custom ingress rules
+    # @default -- `[]`
+    custom: []
+
+  # -- Egress rules (outgoing traffic from CU)
+  egress:
+    # -- Allow traffic to 5G core (N2/N3)
+    fiveGCore:
+      # -- Enable 5G core egress
+      # @default -- `true`
+      enabled: true
+      # -- Destination selectors for 5G core traffic
+      to:
+        - ipBlock:
+            cidr: 10.0.0.0/8  # Adjust for your network CIDR
+
+    # -- Allow traffic to DU (F1-C/F1-U)
+    du:
+      # -- Enable DU egress
+      # @default -- `true`
+      enabled: true
+      # -- Destination selectors for DU traffic
+      to:
+        - podSelector:
+            matchLabels:
+              app: tossi-ran-du
+        - ipBlock:
+            cidr: 10.0.0.0/8  # Adjust for your network CIDR
+
+    # -- Allow traffic to monitoring systems
+    monitoring:
+      # -- Enable monitoring egress
+      # @default -- `true`
+      enabled: true
+      # -- Destination selectors for monitoring traffic
+      to:
+        - namespaceSelector:
+            matchLabels:
+              name: monitoring
+        - podSelector:
+            matchLabels:
+              app: influxdb
+
+    # -- Custom egress rules
+    # @default -- `[]`
+    custom: []
+
+# -- Persistent storage configuration
+persistence:
+  enabled: false
+  # -- Storage type: "pvc" or "hostPath"
+  type: hostPath
+  pvc:
+    storageClassName: ""
+    accessMode: ReadWriteOnce
+    size: 10Gi
+  hostPath:
+    path: "/mnt/debugging-logs"
+    type: DirectoryOrCreate
+  mountPath: "/var/log/tossi-ran"
+  preserveOldLogs: false
+
+o1:
+  enable_ocudu_o1: true
+  netconfServerAddr: "localhost"
+  o1Port: 830
+  healthcheckPort: 5000
+  oamIpv4Address: "onap-smo-ves-collector.onap.svc"
+  log_level: "DEBUG"  # available log levels: CRITICAL, FATAL, ERROR, WARN, WARNING, INFO, DEBUG, NOTSET
+  ws:
+    host: "localhost"
+    port: 8001
+  ves:
+    host: "onap-smo-ves-collector.onap.svc"
+    port: 8443
+    username: "sample1"
+    password: "sample1"
+    scheme: "https"
+  o1Adapter:
+    image:
+      repository: registry.gitlab.com/ocudu/ocudu_elements/ocudu_oran_apps/ocudu_o1_adapter/o1_adapter_nightly_amd64
+      pullPolicy: IfNotPresent
+      tag: "20261008_d7c82cd8"
+    resources: {}
+    securityContext: {}
+    # -- Persist the o1 adapter container's stdout/stderr to a log file.
+    # When enabled the container command is wrapped in a shell that tees the stream to
+    # <persistence.mountPath>/<filename> (the same volume as the ocu logs), while still
+    # forwarding it to the pod stdout so `kubectl logs` keeps working. The adapter
+    # timestamps its own lines, so they land in the file verbatim - including the ANSI
+    # colour codes around the log level, so read the file with `less -R`.
+    # The file only survives pod restarts when persistence.enabled is true.
+    fileLog:
+      # -- Enable writing the o1 adapter output to a persistent file.
+      # @default -- `false`
+      enabled: false
+      # -- Log file name, created under persistence.mountPath.
+      # @default -- `o1-adapter.log`
+      filename: o1-adapter.log
+  netconfServer:
+    service:
+      # -- Service type (ClusterIP, NodePort, or LoadBalancer)
+      type: NodePort
+      # -- NodePort (when type is NodePort)
+      nodePort: 30830
+      # -- LoadBalancer IP address (optional, when type is LoadBalancer)
+      # loadBalancerIP: ""
+      # -- LoadBalancer class (optional, for clusters with multiple LB implementations)
+      # loadBalancerClass: ""
+      # -- External traffic policy (Cluster or Local)
+      # externalTrafficPolicy: Cluster
+      # -- Session affinity (None or ClientIP)
+      # sessionAffinity: None
+    image:
+      repository: registry.gitlab.com/ocudu/ocudu_elements/ocudu_oran_apps/ocudu_netconf/netconf_nightly_amd64
+      pullPolicy: IfNotPresent
+      tag: "20261014_39618f9e"
+    tls:
+      # -- Enable NETCONF-over-TLS endpoint on port 6513 (alongside the default SSH endpoint on o1Port)
+      enabled: false
+      # -- Secret with the netconf-server's TLS identity (ca.crt, server.crt, server.key),
+      # mounted read-only at /etc/netconf-tls. If empty (together with clientCertSecret),
+      # self-signed certs are auto-generated at startup and shared via emptyDir (dev/test only).
+      # Create with: kubectl create secret generic <name> --from-file=ca.crt=./ca.crt --from-file=server.crt=./server.crt --from-file=server.key=./server.key
+      certSecret: ""
+      # -- Secret with the o1 adapter's TLS client identity (ca.crt, client.crt, client.key),
+      # mounted read-only at /etc/netconf-tls-client. Required when certSecret is set (adapter
+      # connects over mutual TLS). Keep separate from certSecret; client.key is privileged.
+      # Create with: kubectl create secret generic <name> --from-file=ca.crt=./ca.crt --from-file=client.crt=./client.crt --from-file=client.key=./client.key
+      clientCertSecret: ""
+    ssh:
+      # -- Secret with the netconf-server's SSH host key (name it ssh_host_ed25519_key or
+      # ssh_host_ecdsa_key - RSA cannot be verified by the o1 adapter), mounted
+      # read-only at /etc/netconf-ssh, plus the known_hosts the o1 adapter verifies it against.
+      # If empty, the server keeps the key generated in its image - stable per image tag but
+      # different after every rebuild - and the adapter does not verify the host key.
+      # Create with: see "Provisioning the SSH host key" in docs/o1.md
+      hostKeySecret: ""
+      # -- NETCONF SSH username with password authentication (ietf-ssh-server local
+      # user, RFC 9644). The image only offers keyboard-interactive to root; clients
+      # that only implement the SSH "password" method need this user.
+      # Empty = disabled (old behavior). Requires a netconf-server image with the
+      # setup_ssh_user.sh env support (the pinned 20261014_39618f9e has it).
+      username: netconf
+      # -- Existing Secret with key "password" holding the NETCONF user's password
+      # (production). Cleartext is rendered as $0$<password>; a value starting with $
+      # (e.g. $6$... from mkpasswd -m sha-512 / openssl passwd -6) is used verbatim.
+      # Create with: kubectl create secret generic <name> --from-literal=password='...'
+      passwordSecret: ""
+      # -- Dev/test only: cleartext password the chart renders into a Secret itself.
+      # Ignored when passwordSecret is set. Username without either fails rendering.
+      password: netconf
+    resources: {}
+    securityContext: {}
+    # -- Persist the netconf-server container's stdout/stderr to a timestamped log file.
+    # The server emits no timestamps of its own, so when enabled the container command is
+    # wrapped in a shell that prefixes every line with a "[YYYY-MM-DD HH:MM:SS]" timestamp
+    # and tees it to <persistence.mountPath>/<filename> (the same volume as the ocu logs),
+    # while still forwarding output to the pod stdout so `kubectl logs` keeps working.
+    # The file only survives pod restarts when persistence.enabled is true.
+    fileLog:
+      # -- Enable writing the netconf-server output to a persistent, timestamped file.
+      # @default -- `false`
+      enabled: false
+      # -- Log file name, created under persistence.mountPath.
+      # @default -- `netconf.log`
+      filename: netconf.log
+
+o1Config:
+  o1-config.xml: |-
+    <ManagedElement xmlns="urn:3gpp:sa5:_3gpp-common-managed-element">
+      <id>ran1</id>
+      <attributes>
+        <priorityLabel>1</priorityLabel>
+      </attributes>
+
+      <GNBCUCPFunction xmlns="urn:3gpp:sa5:_3gpp-nr-nrm-gnbcucpfunction">
+        <id>cucp1</id>
+        <attributes>
+          <gNBId>1</gNBId>
+          <gNBIdLength>24</gNBIdLength>
+          <gNBCUName>ocuducu1</gNBCUName>
+          <pLMNId>
+            <mcc>001</mcc>
+            <mnc>01</mnc>
+          </pLMNId>
+          <priorityLabel>1</priorityLabel>
+          <qceIdMappingInfoList>
+            <idx>0</idx>
+            <qoECollectionEntityAddress>0.0.0.0</qoECollectionEntityAddress>
+            <qoECollectionEntityIdentity>unused</qoECollectionEntityIdentity>
+            <pLMNTarget>
+              <mcc>001</mcc>
+              <mnc>01</mnc>
+            </pLMNTarget>
+          </qceIdMappingInfoList>
+          <mappingSetIDBackhaulAddressList>
+            <idx>0</idx>
+            <setId>0</setId>
+            <backhaulAddress>
+              <gNBId>1</gNBId>
+              <tAI>
+                <plmnId>
+                  <mcc>001</mcc>
+                  <mnc>01</mnc>
+                </plmnId>
+                <tac>0007</tac>
+              </tAI>
+            </backhaulAddress>
+          </mappingSetIDBackhaulAddressList>
+          <tceIDMappingInfoList>
+            <idx>0</idx>
+            <tceIPAddress>0.0.0.0</tceIPAddress>
+            <tceID>0</tceID>
+            <pLMNTarget>
+              <mcc>001</mcc>
+              <mnc>01</mnc>
+            </pLMNTarget>
+          </tceIDMappingInfoList>
+        </attributes>
+
+        <EP_NgC xmlns="urn:3gpp:sa5:_3gpp-nr-nrm-ep">
+          <id>ngc1</id>
+          <attributes>
+            <localAddress>
+              <ipAddress>127.0.0.1</ipAddress>
+              <vlanId>0</vlanId>
+            </localAddress>
+            <remoteAddress>127.0.1.100</remoteAddress>
+          </attributes>
+        </EP_NgC>
+
+        <EP_F1C xmlns="urn:3gpp:sa5:_3gpp-nr-nrm-ep">
+          <id>f1c1</id>
+          <attributes>
+            <localAddress>
+              <ipAddress>127.0.10.1</ipAddress>
+              <vlanId>0</vlanId>
+            </localAddress>
+          </attributes>
+        </EP_F1C>
+
+        <ocudu_gnbcucpfunction_extensions xmlns="urn:ocudu-gnbcucpfunction-extension:1.0">
+          <ocudu_log_extensions>
+            <filename>/var/log/srs/cu.log</filename>
+            <all_level>warning</all_level>
+          </ocudu_log_extensions>
+          <ocudu_metrics_extensions>
+            <enable_json>false</enable_json>
+            <enable_log>false</enable_log>
+          </ocudu_metrics_extensions>
+          <ocudu_pcap_extensions>
+            <ngap>
+              <enable>false</enable>
+              <filename>/var/log/srs/cu_ngap.pcap</filename>
+            </ngap>
+          </ocudu_pcap_extensions>
+        </ocudu_gnbcucpfunction_extensions>
+      </GNBCUCPFunction>
+
+      <GNBCUUPFunction xmlns="urn:3gpp:sa5:_3gpp-nr-nrm-gnbcuupfunction">
+        <id>cuup1</id>
+        <attributes>
+          <priorityLabel>1</priorityLabel>
+          <gNBCUUPId>1</gNBCUUPId>
+          <gNBId>1</gNBId>
+          <gNBIdLength>24</gNBIdLength>
+          <pLMNInfoList>
+            <mcc>001</mcc>
+            <mnc>01</mnc>
+            <sd>ff:ff:ff</sd>
+            <sst>1</sst>
+          </pLMNInfoList>
+        </attributes>
+
+        <EP_F1U xmlns="urn:3gpp:sa5:_3gpp-nr-nrm-ep">
+          <id>f1u1</id>
+          <attributes>
+            <localAddress>
+              <ipAddress>127.0.10.1</ipAddress>
+              <vlanId>0</vlanId>
+            </localAddress>
+          </attributes>
+        </EP_F1U>
+
+        <ocudu_gnbcuupfunction_extensions xmlns="urn:ocudu-gnbcuupfunction-extension:1.0">
+          <ocudu_metrics_extensions>
+            <enable_json>false</enable_json>
+            <enable_log>false</enable_log>
+          </ocudu_metrics_extensions>
+        </ocudu_gnbcuupfunction_extensions>
+      </GNBCUUPFunction>
+    </ManagedElement>
