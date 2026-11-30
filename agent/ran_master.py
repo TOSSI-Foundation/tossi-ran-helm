@@ -46,9 +46,9 @@ def context(server: str, kind: str, detail: str, extra: dict | None = None, open
     return _post("/api/v1/agents/activity", {"kind": kind, "agent": AGENT, "detail": detail, "server": server, **(extra or {})}, opener)
 
 
-SKILLS = [("deploy", "Deploy a RAN stack", "A RAN or ISAC stack on a server, with its fronthaul, PTP and core link"),
+SKILLS = [("deploy", "Deploy a RAN stack", "A RAN or ISAC stack on a server, with its fronthaul, PTP and core link; a CU-DU stack (rfsim-cu-du, split72-cu-du ...) brings its CU and DU up joined over F1"),
           ("stop", "Remove a RAN stack", "Uninstall a stack this agent deployed"),
-          ("e2", "E2", "Connect a stack's gNB to a Near-RT RIC"),
+          ("e2", "Integrate a RAN with a Near-RT RIC (E2)", "Connect (integrate) a RAN stack's gNB to a Near-RT RIC over E2, or disconnect it; the stack is redeployed with the RIC's E2 address. Values: stack (the RAN stack), e2 (the RIC's name, or off), apply (true)"),
           ("running", "Running", "Every RAN stack on every cluster, with its parts"),
           ("status", "Status", "A stack's components and their state")]
 # how the master (the MDO) calls each skill when a plan step asks for it: method, path under this agent's API
