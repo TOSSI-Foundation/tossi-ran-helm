@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 TOSSI Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # TOSSI RAN RU emulator
 
 Emulates an O-RAN 7.2x radio unit (O-RU) so a split 7.2 gNB can be tested without one: the

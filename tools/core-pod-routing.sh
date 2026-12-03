@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # Lets pods reach a 5G core running in docker on the same host, and the core reach the pods,
 # without NAT in either direction. Needed when the gNB runs in k3s and OAI CN5G runs as the
 # TOSSI docs describe (docker compose, network 192.168.70.128/26):

@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # tossi-ran-finish <binary> [<example config>]: the last step of every image. Gives the binary its file
 # capabilities (the charts run it as a non-root uid, and Kubernetes' capabilities.add only fills the bounding set),
 # checks that every library it needs is in the image, and makes the example config its default config.

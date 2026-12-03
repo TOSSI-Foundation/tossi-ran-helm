@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 """The RAN namespace: python3 agent/test_namespace.py"""
 import json
 import re

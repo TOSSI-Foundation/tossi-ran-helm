@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 """E2 between this agent's RAN stacks and a Near-RT RIC.
 
 A RIC is found by its E2 Termination: a Kubernetes Service with an SCTP port that is E2's (36421/36422, or a port,

@@ -1,3 +1,8 @@
+{{/*
+SPDX-FileCopyrightText: 2026 TOSSI Foundation
+SPDX-License-Identifier: Apache-2.0
+*/}}
+
 # The UE's transmit (uplink) ZeroMQ socket, which the gNB's receive socket connects to.
 apiVersion: v1
 kind: Service

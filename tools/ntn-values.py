@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """Write Helm values for the NTN runs of OCUDU-RAN's configs/ntn over the rfsimulator (OAI nrUE).
 
     tools/ntn-values.py geo   <OCUDU-RAN> <out_dir>        # out_dir/testbed.yaml: tossi-ran-rfsim-testbed

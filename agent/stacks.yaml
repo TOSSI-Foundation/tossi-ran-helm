@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # The stacks the TOSSI RAN deploy agent (agent/ran_agent.py) deploys: every one is Helm releases of this package's
 # charts with the TOSSI RAN images, nothing built or run on the host.
 #

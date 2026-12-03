@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # srsUE (srsRAN 4G) with the ZeroMQ radio: the simulated UE of the tossi-ran chart's
 # radio.mode zmq, as in the OCUDU srsUE tutorial (docs.ocudu.org, tutorials/srsue).
 #

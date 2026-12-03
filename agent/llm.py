@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 """The deploy agent's chat: an LLM with the agent's tools, the operator approving every change.
 
 Ported from the TOSSI testbed dashboard's agents (father_of_all_telco_automations dashboard/backend/app/agents.py):

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """Write the LMF's NTN satellite information (its OAM input, TS 38.305 5.4) from a gNB NTN config.
 
 TS 38.305: "For NTN, the LMF is configured by the OAM with satellite related information ..., as well as the

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # Values for the two subcharts: `gnb` is tossi-ran (radio.mode rfsim), `ue` is oai-nrue-rfsim. Anything
 # either chart accepts can be set under its key; only what the testbed changes is listed.
 #

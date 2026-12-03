@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # Pod-network mode (the ocudu-gnb default): the gNB binds N2/N3 to its pod IP and reaches
 # the core through the cluster network. Use it when the core runs in the cluster or is
 # routable from pods without NAT.

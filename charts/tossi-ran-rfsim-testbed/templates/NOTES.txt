@@ -1,3 +1,7 @@
+{{- /*
+SPDX-FileCopyrightText: 2026 TOSSI Foundation
+SPDX-License-Identifier: Apache-2.0
+*/ -}}
 rfsim testbed {{ .Release.Name }} deployed to namespace {{ .Release.Namespace }}.
 
 {{- if .Values.cu.enabled }}

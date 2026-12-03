@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # Simulated 5G UEs (OAI nr-uesoftmodem over rfsimulator) for the tossi-ran chart (radio.mode rfsim).
 # Layout and conventions follow ocudu-gnb (gitlab.com/ocudu/ocudu_elements/ocudu_helm).
 apiVersion: v2

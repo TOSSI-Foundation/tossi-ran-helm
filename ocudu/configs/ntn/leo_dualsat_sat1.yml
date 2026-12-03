@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # Two satellites serving one UE AT THE SAME TIME, satellite 1 of 2. OVERLAY on configs/ntn/leo_rfsim_gnb.yml:
 # gnb -c configs/ntn/leo_rfsim_gnb.yml -c configs/ntn/leo_dualsat_sat1.yml Run it with
 # scripts/run_leo_dualsat_rfsim.sh, which starts both gNBs against the local OAI core and its LMF.

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # coRAN Labs ISAC node: OAI nr-uesoftmodem with the CSI-RS sensing tap (coranlabs/ISAC_node_nrUE), on a USRP
 # (X410 in the reference testbed), plus the receiver tools (tools/isac: CSI monitor, range-Doppler, selftest).
 # The UE attaches to an OCUDU gNB (the LiteON O-RU, split 7.2x), takes the downlink CSI-RS/TRS channel estimates it

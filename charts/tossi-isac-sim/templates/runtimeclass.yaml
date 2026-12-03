@@ -1,3 +1,8 @@
+{{/*
+SPDX-FileCopyrightText: 2026 TOSSI Foundation
+SPDX-License-Identifier: Apache-2.0
+*/}}
+
 {{- /* the NVIDIA runtime the node's containerd already knows (RKE2 registers it when nvidia-container-runtime is
 installed); kept by Helm so a Stop does not remove what another GPU workload may use */ -}}
 {{- if and .Values.gpu (not (lookup "node.k8s.io/v1" "RuntimeClass" "" .Values.runtimeClassName)) }}

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # Check a split 7.2x gNB (tossi-ran, values-split7_2-ru-emulator.yaml) against the TOSSI RAN RU
 # emulator (tossi-ran-ru-emulator) end to end over the fronthaul, without a radio:
 #   - both pods Ready, no restarts; gNB connected to the AMF and its cell started

@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 
 # Starts one OAI nrUE over rfsimulator. Each StatefulSet pod is one UE; the pod ordinal
 # picks its subscriber, as UE n does in the TOSSI harness rfsim_multi_ue.sh:

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # Intra-cell satellite switch (TS 38.331 satSwitchWithReSync-r18). Overlay on leo_rfsim_gnb.yml.
 #   gnb -c configs/ntn/leo_rfsim_gnb.yml -c configs/ntn/leo_satswitch.yml
 

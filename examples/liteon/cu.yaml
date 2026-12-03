@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # The CU of this site's CU-DU stacks (split72-cu-du*, split72-fapi*): CU-CP and CU-UP on the node's network, N2/N3
 # bound to the node address facing the AMF (BIND, found by the deploy agent) and F1 to the DU. Site values: the
 # config below is the CU chart's default (charts/tossi-ran-cu values.yaml config); the AMF address, PLMN, TAC and

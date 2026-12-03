@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # coRAN Labs ISAC node (images/isac-node): a UE that attaches to the gNB like any other, and streams the CSI-RS / TRS
 # channel estimates it computes anyway over UDP to the receiver tools (tools/isac in the image). One pod on the node
 # with the USRP: host network (UHD streams over the node's NIC to the USRP, and the UE's tunnel is the node's

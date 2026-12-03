@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """Build, check, push and clean the 28 TOSSI-RAN images (the image sheet's 20 CPU images + 8 GPU ones).
 
 Run on the build host as root (docker needs it), from this folder:

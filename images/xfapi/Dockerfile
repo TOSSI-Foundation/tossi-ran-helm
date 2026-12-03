@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # xFAPI (coRAN Labs, https://github.com/coranlabs/xFAPI): the bridge between an L1 and an L2 of the FAPI split.
 # Here in OCUDU_OCUDU mode: OCUDU odu_low (tossi-ran-*-l1-fapi) <-> xFAPI <-> OCUDU odu_high (tossi-ran-*-du-fapi), the
 # three DPDK processes sharing one xSM memzone (xsm_bridge) under one --file-prefix.

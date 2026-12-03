@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 """The Running list (runlist.py): python3 agent/test_runlist.py"""
 import runlist as r
 

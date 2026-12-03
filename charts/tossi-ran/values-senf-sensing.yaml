@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
 # SenF sensing test with the Sionna scene (the SenF hand-over's test/sionna, as a TOSSI RAN stack): a mono gNB with the
 # sensing inside it (libsenf_sensing.so) whose radio is the monostatic echo emulator (sensagent -mono -sionna), a sidecar
 # on the pod's loopback over ZeroMQ. The emulator plays the ray-traced echoes of drones over New Delhi (the tossi-isac-sim

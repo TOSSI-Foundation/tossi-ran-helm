@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # runtime-setup.sh: the packages and library paths every TOSSI-RAN image runs with (the helm handover's runtime
 # stage): OCUDU's and DPDK's run-time dependencies, UHD's libraries, catatonit as PID 1, the USRP B2xx FPGA images.
 set -eu

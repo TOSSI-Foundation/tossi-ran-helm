@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # tossi-ran-rfsim-testbed against Open5GS in the same cluster (examples/open5gs/open5gs-values.yaml).
 # Pod-network mode: the core is reachable from pods, so the gNB binds N2/N3 to its pod IP.
 # The AMF address and the data-network address are only known after Open5GS and the iperf

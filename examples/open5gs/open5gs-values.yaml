@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
 # Values for Gradiant's open5gs chart 2.3.8 (Open5GS 2.7.5), as the 5G core of the
 # tossi-ran-rfsim-testbed instead of OAI CN5G:
 #

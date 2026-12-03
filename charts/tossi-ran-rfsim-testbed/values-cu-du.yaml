@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # A split gNB: the CU (tossi-ran-cu: ocu, N2/N3) and the DU (tossi-ran-du: odu, the rfsim
 # radio) joined over F1, in place of the one gNB. The UEs dial the DU's rfsim Service.
 #

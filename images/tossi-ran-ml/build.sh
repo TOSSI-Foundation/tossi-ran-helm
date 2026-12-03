@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # Build tossi-ran-ml from ml/ of an OCUDU-RAN commit (default: the one the TOSSI RAN images are built from).
 #   ./build.sh            REGISTRY/tossi-ran-ml:0.1.0-<rev>        (CPU torch)
 #   CUDA=1 ./build.sh     REGISTRY/tossi-ran-ml:0.1.0-<rev>-cuda   (CUDA torch, for a GPU node)

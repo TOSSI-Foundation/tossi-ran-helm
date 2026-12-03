@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
 # iperf3 servers on ports 5201-5208 (one per UE, as tools/k8s-e2e.sh and the testbed's helm
 # test expect) for measuring throughput through UEs on a core with no data-network host of its
 # own. UE traffic leaves the Open5GS UPF NATed onto the pod network, so this pod's IP is the

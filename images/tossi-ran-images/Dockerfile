@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # syntax=docker/dockerfile:1
 # TOSSI-RAN images: the shared stages. build.py appends one final stage per image of the TOSSI-RAN image sheet
 # (named exactly as in the sheet) and builds them. Six compile runs make every binary the 28 images need:

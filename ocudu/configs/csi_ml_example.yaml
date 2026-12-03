@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # ML-based DL CSI (effective-CQI) prediction — Stage 1: data collection.
 #
 # This stage only logs one CSV row per received CSI report; it performs no inference and does

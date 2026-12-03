@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # TOSSI RAN: gnb, ocu (CU) and odu (DU) with every radio the tossi-ran chart drives, plus ru_emulator.
 #
 #   radio.mode  driver                               needs

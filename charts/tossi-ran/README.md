@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 TOSSI Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # TOSSI RAN: gNB with a selectable radio
 
 A Helm chart for a TOSSI RAN gNB (CU/DU combined) that drives any of four radios, chosen with one

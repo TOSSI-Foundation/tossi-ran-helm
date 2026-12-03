@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # End-to-end BSR-ML run: prediction -> damping gate -> F1AP UEContextModificationRequired
 # (TS 38.473 clause 8.3.5) -> RRC Reconfiguration -> UE applies the new periodicBSR-Timer.
 #

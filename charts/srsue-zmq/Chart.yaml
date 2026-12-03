@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # One simulated 5G UE (srsUE of srsRAN 4G) over ZeroMQ, for the tossi-ran chart's radio.mode zmq.
 # Layout and conventions follow oai-nrue-rfsim.
 apiVersion: v2

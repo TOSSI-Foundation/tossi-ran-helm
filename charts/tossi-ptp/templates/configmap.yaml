@@ -1,3 +1,8 @@
+{{/*
+SPDX-FileCopyrightText: 2026 TOSSI Foundation
+SPDX-License-Identifier: Apache-2.0
+*/}}
+
 {{- if not .Values.interface }}{{ fail "interface: the node's port PTP runs on" }}{{ end }}
 {{- if not .Values.node }}{{ fail "node: the node PTP runs on (kubernetes.io/hostname)" }}{{ end }}
 apiVersion: v1

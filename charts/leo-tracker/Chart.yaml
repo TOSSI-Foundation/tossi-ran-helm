@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 apiVersion: v2
 name: leo-tracker
 description: OCUDU-RAN's LEO tracker (scripts/leo_tracker.py) for an NTN run of tossi-ran-rfsim-testbed, as a pod

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # python3 agent/test_ran_master.py : the master learns where a RAN of this agent's runs (ran_master.py)
 import io
 import json

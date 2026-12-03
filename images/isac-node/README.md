@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 TOSSI Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # coRAN Labs ISAC node image
 
 OAI `nr-uesoftmodem` with the CSI-RS sensing tap, built from

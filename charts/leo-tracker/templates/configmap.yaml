@@ -1,3 +1,8 @@
+{{/*
+SPDX-FileCopyrightText: 2026 TOSSI Foundation
+SPDX-License-Identifier: Apache-2.0
+*/}}
+
 {{- if not .Values.script }}{{ fail "set the tracker script: --set-file script=<OCUDU-RAN>/scripts/leo_tracker.py" }}{{ end }}
 apiVersion: v1
 kind: ConfigMap

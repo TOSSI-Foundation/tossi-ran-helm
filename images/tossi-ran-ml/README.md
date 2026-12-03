@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 TOSSI Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # tossi-ran-ml
 
 The AI-RAN trainers of OCUDU-RAN (`ml/training`) in an image, for AI studio's training jobs: the RAN deploy agent runs

@@ -1,0 +1,55 @@
+version = 1
+
+# OCUDU Helm chart documentation copied from ocudu_helm (gitlab.com/ocudu/ocudu_elements/ocudu_helm)
+# and OCUDU configuration READMEs.
+[[annotations]]
+path = [
+    "charts/tossi-ran-cu/docs/ipsec.md",
+    "charts/tossi-ran-du/docs/ipsec.md",
+    "charts/tossi-ran/docs/hugepages.md",
+    "charts/tossi-ran/docs/ipsec.md",
+    "charts/tossi-ran/docs/network-modes.md",
+    "charts/tossi-ran/docs/networkpolicy.md",
+    "charts/tossi-ran/docs/o1.md",
+    "charts/tossi-ran/docs/security.md",
+    "charts/tossi-ran/docs/sriov-setup.md",
+    "charts/tossi-ran/docs/storage.md",
+    "ocudu/configs/ntn_examples/README.md",
+    "ocudu/configs/readme.md",
+]
+SPDX-FileCopyrightText = "Copyright (C) 2021-2026 Software Radio Systems Limited"
+SPDX-License-Identifier = "BSD-3-Clause-Open-MPI"
+
+# Files written by the TOSSI Foundation in formats without comments (JSON, Helm lock file, git patches).
+[[annotations]]
+path = [
+    "agent/dapp-catalog.json",
+    "charts/tossi-ran-rfsim-testbed/Chart.lock",
+    "patches/OCUDU-RAN/0001-channel-build-sionna-only-with-zeromq.patch",
+    "patches/OCUDU-RAN/0002-rfsim-harness-fixes.patch",
+]
+SPDX-FileCopyrightText = "2026 TOSSI Foundation"
+SPDX-License-Identifier = "Apache-2.0"
+
+# Packaged copies of this repository's own charts (helm dependency update): OCUDU chart parts under
+# BSD-3-Clause-Open-MPI and TOSSI parts under Apache-2.0, as marked inside each packaged file.
+[[annotations]]
+path = [
+    "charts/tossi-ran-rfsim-testbed/charts/oai-nrue-rfsim-0.1.0.tgz",
+    "charts/tossi-ran-rfsim-testbed/charts/tossi-ran-0.3.0.tgz",
+    "charts/tossi-ran-rfsim-testbed/charts/tossi-ran-cu-0.1.0.tgz",
+    "charts/tossi-ran-rfsim-testbed/charts/tossi-ran-du-0.1.0.tgz",
+]
+SPDX-FileCopyrightText = ["Copyright (C) 2021-2026 Software Radio Systems Limited", "2026 TOSSI Foundation"]
+SPDX-License-Identifier = "BSD-3-Clause-Open-MPI AND Apache-2.0"
+
+# OCUDU dApp-platform package manifest schema (DeepSig Inc.); its SPDX tags are JSON fields.
+[[annotations]]
+path = "agent/dapp/package-manifest-v1.schema.json"
+SPDX-FileCopyrightText = "Copyright (C) 2026 DeepSig Inc."
+SPDX-License-Identifier = "BSD-3-Clause-Clear"
+
+[[annotations]]
+path = "NOTICE"
+SPDX-FileCopyrightText = "2026 TOSSI Foundation"
+SPDX-License-Identifier = "Apache-2.0"

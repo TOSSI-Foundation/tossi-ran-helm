@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 TOSSI Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # srsUE over ZeroMQ
 
 One simulated 5G NR UE, srsUE of [srsRAN 4G](https://github.com/srsran/srsRAN_4G) 23.11, with the

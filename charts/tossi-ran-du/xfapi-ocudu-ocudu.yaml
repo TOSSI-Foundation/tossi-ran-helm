@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # xFAPI 2.3.0 (98a7e7a) conf/ocudu_ocudu_config.yaml, the config the image carries: the FAPI split stacks give it to
 # xFAPI (fapi.xfapi.config) so a site can set its forwarders' CPUs (ocudu_forwarder) and logging. Copy it for a site.
 #

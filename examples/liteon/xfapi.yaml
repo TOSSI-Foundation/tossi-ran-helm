@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # xFAPI for this site's FAPI split (split72-fapi*): xFAPI 2.3.0's conf/ocudu_ocudu_config.yaml. Pin ocudu_forwarder's two
 # forwarders to CPUs the L1 and L2 do not use on this node (the reference config's 7 and 8 assume an isolated 0-20).
 #

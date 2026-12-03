@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # TWO SATELLITES IN DIFFERENT ORBITAL PLANES, for positioning. OVERLAY on leo_rfsim_gnb.yml, like
 # leo_satswitch.yml, which this file is a copy of with ONE change: satellite 2 is satellite 1's state vector
 # ROTATED 90 DEGREES ABOUT THE EARTH'S AXIS - (x, y) -> (-y, x) on both position and velocity.

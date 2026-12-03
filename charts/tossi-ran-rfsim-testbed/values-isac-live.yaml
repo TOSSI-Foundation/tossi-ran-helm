@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # ISAC live simulation (the NMS's ISAC > Simulation, stack isac-live-sim): the split gNB of values-cu-du.yaml with the
 # DU's rfsim channel ray traced by Sionna, and one ISAC UE that senses the CSI-RS it receives.
 #

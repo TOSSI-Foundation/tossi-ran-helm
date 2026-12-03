@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # O-DU (monolithic L1+L2) — ZMQ radio, 10 MHz variant of du_liteon_zmq.yaml.
 #
 # WHY 10 MHz: this box has 11 cores for up to 10 OAI UEs (~28 RT threads each).

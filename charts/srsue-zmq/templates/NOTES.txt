@@ -1,3 +1,7 @@
+{{- /*
+SPDX-FileCopyrightText: 2026 TOSSI Foundation
+SPDX-License-Identifier: Apache-2.0
+*/ -}}
 srsUE {{ .Values.subscriber.imsi }} over ZeroMQ: downlink from {{ .Values.zmq.gnbAddr }}, uplink socket {{ include "srsue.fullname" . }}:{{ .Values.zmq.txPort }}.
 The gNB (tossi-ran, values-zmq.yaml) must have radio.zmq.ueAddr={{ include "srsue.fullname" . }}:{{ .Values.zmq.txPort }}.
 

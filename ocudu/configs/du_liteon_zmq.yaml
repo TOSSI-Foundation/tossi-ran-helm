@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # O-DU (monolithic L1+L2) — ZMQ radio variant of du_liteon.yaml.
 # Derived from ue_release_issue_ocudu/ocudu_fresh_commit/configs/du_liteon.yaml:
 # same DU/CU split over F1 (this is a DU; pair it with ./ocu -c configs/cu.yml),

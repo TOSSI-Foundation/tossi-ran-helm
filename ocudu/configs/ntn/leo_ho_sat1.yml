@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
 # Inter-satellite handover, satellite 1 of 2. Overlay on configs/ntn/leo_rfsim_gnb.yml.
 #   gnb -c configs/ntn/leo_rfsim_gnb.yml -c configs/ntn/leo_ho_sat1.yml
 

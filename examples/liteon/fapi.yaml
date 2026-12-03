@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # The FAPI split on this site (split72-fapi*), over du.yaml: the DU pod runs TOSSI L2 (odu_high, du.yaml without its
 # radio), coRAN Labs xFAPI (xfapi.yaml) and TOSSI L1 (odu_low: du.yaml's ru_ofh, hal, expert_phy and a copy of
 # expert_execution, then fapi.l1.config below), charts/tossi-ran-du fapi.*. The L1 drives the fronthaul: it gets the

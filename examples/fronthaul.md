@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 TOSSI Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # A node for a real radio: fronthaul VFs, PTP, a USRP's port
 
 Simulated stacks need nothing from the node. A split 7.2x gNB needs the node's SR-IOV VFs made and set up, and PTP

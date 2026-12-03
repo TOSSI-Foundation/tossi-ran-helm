@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # End-to-end check of simulated UEs (an tossi-ran-rfsim-testbed release, or a srsue-zmq release),
 # the Kubernetes counterpart of the TOSSI harness sweep (rfsim_multi_ue.sh): every UE pod
 # must be Ready (registered, PDU session up), then ping and iperf3 run through each UE's

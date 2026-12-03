@@ -1,3 +1,7 @@
+{{- /*
+SPDX-FileCopyrightText: 2026 TOSSI Foundation
+SPDX-License-Identifier: Apache-2.0
+*/ -}}
 {{- $cfg := fromYaml (index .Values.config "ru_emulator.yml") -}}
 {{ .Release.Name }}: TOSSI RAN O-RU emulator, {{ len (dig "ru_emu" "cells" list $cfg) }} cell(s), {{ ternary "DPDK" "raw sockets" (hasKey $cfg "dpdk") }}
 {{- range (dig "ru_emu" "cells" list $cfg) }}

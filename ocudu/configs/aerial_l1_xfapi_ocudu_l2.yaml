@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # FAPI Split :  NVIDIA Aerial -- xFAPI -- OCUDU DU-High (L2)  topology.
 # Use with: ./odu_high -c configs/aerial_l1_xfapi_ocudu_l2.yaml
 

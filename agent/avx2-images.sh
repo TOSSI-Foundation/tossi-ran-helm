@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # Helm post-renderer (the agent adds it on a node whose CPU has no AVX-512): the TOSSI RAN images are compiled for
 # AVX-512 (x86-64-v4) and stop with "illegal instruction" on AVX2-only CPUs (desktop Intel Core, many AMD); each one
 # listed in AVX2_IMAGES also has an AVX2 build (x86-64-v3), tagged <tag>-avx2 (latest: avx2). Rewrites only those.

@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 TOSSI Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # OAI nrUE over rfsimulator
 
 A Helm chart for simulated 5G NR UEs: OAI `nr-uesoftmodem` connected over the **rfsimulator** to

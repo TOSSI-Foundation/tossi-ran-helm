@@ -1,10 +1,14 @@
+{{/*
+SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+SPDX-FileCopyrightText: 2026 TOSSI Foundation
+SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+*/}}
+
 {{- $mode := .Values.radio.mode }}
 {{- if has $mode (list "rfsim" "zmq") }}
 {{- $r := index .Values.radio $mode }}
 {{- $port := ternary $r.port $r.txPort (eq $mode "rfsim") }}
 
-# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
-# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 
 # The simulated radio link the UEs connect to: the rfsim server (rfsim), or the gNB's
 # downlink ZeroMQ socket (zmq). Split 8 and 7.2x radios are cabled, not dialled.

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
 # radio.mode split8 with a USB USRP: B210 (also B200, B200mini, B205mini: same device_args).
 # Split 8 keeps the whole PHY in the gNB and streams IQ samples to the USRP over UHD.
 #

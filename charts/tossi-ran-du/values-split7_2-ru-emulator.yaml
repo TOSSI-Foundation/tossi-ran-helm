@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
 # radio.mode split7_2 against the TOSSI RAN RU emulator (charts/tossi-ran-ru-emulator) on one node, with
 # no fronthaul NIC: the two ends of a veth pair stand in for the DU port and the O-RU port.
 # It tests the DU's fronthaul end to end (C-plane and U-plane in both directions, eCPRI,

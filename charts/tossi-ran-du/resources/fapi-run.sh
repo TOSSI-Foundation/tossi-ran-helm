@@ -1,6 +1,6 @@
 #!/bin/bash
-# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
-#
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # One process of the FAPI split's chain, odu-low -> xfapi -> odu-high (the DU pod, fapi.enabled), in that order:
 #
 #   fapi-run.sh NAME PREV READY -- CMD...

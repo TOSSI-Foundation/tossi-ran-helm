@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 TOSSI Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # TOSSI RAN rfsim testbed
 
 Deploys the [TOSSI rfsim testbed](https://tossi.org/docs/ran-integration/rfsim-testbed/) on

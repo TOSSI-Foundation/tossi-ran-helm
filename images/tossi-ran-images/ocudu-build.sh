@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # ocudu-build.sh <DU_SPLIT_TYPE> "<targets>" [extra cmake args]: compile OCUDU-RAN (/src) with every radio the
 # TOSSI-RAN images use, check what was built, and put the binaries in /opt/tossi-ran/bin.
 # MARCH and NUM_JOBS come from the Dockerfile's build args.

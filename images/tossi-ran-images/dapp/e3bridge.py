@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """tossi-dapp-e3bridge: the dApp DU's E3, read on the pod's loopback and served over HTTP.
 
 E3 (SCTP 127.0.0.1:36423 in the DU pod) has no authentication: it must not leave the pod. This sidecar is an E3 client

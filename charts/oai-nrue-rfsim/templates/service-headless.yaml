@@ -1,3 +1,8 @@
+{{/*
+SPDX-FileCopyrightText: 2026 TOSSI Foundation
+SPDX-License-Identifier: Apache-2.0
+*/}}
+
 # Governing Service of the StatefulSet. UEs expose no ports: they only dial the gNB.
 apiVersion: v1
 kind: Service

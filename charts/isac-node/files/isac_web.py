@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """Live range-Doppler maps of the ISAC node, as JSON for the NMS: coRAN Labs' own receiver
 (tools/isac/isac_range_doppler.py, unchanged) runs in a child process with its matplotlib plotter swapped for one that
 prints each map it would draw, and this server keeps the latest.

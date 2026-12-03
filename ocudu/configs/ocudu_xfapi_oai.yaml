@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # FAPI Split — O-DU High (L2) — XFAPI bridge, OAI L1 variant.
 # Use with: ./odu_high -c configs/ocudu_xfapi_oai.yaml
 

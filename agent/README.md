@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 TOSSI Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # TOSSI RAN deploy agent
 
 Deploys TOSSI RAN stacks (`stacks.yaml`) on a Kubernetes cluster from this package's charts and the TOSSI RAN images,

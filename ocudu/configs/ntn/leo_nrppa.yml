@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # NRPPa/LPP positioning overlay for the LEO link.
 #   gnb -c configs/ntn/leo_rfsim_gnb.yml -c configs/ntn/leo_nrppa.yml
 

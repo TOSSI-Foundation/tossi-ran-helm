@@ -1,4 +1,9 @@
 {{/*
+SPDX-FileCopyrightText: 2026 TOSSI Foundation
+SPDX-License-Identifier: Apache-2.0
+*/}}
+
+{{/*
 dApps (values dapp.*): the pieces deployment.yaml includes when dapp.enabled. The dApp runtime admits a package only
 from regular files under catalog_root, root-owned (or the DU's uid) and not group/other-writable, so the catalog is an
 emptyDir that a root init container fills from the refs image and the packages' ConfigMaps (whose mounts are symlinks).

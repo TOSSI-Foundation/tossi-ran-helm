@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # Start srsue with the mounted ue.conf and the subscriber key and OPc from the environment.
 # Once the PDU session is up (tun_srsue has an address), route TUNNEL_ROUTES through it.
 set -euo pipefail

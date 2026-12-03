@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 apiVersion: v2
 name: tossi-ptp
 description: PTP for a split 7.2x node (ptp4l on the fronthaul port, phc2sys for the system clock), from tossi-ran-host

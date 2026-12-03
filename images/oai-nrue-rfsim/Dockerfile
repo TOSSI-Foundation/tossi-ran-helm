@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # OAI nrUE (nr-uesoftmodem) with the rfsimulator radio, built from TOSSI OAI-RAN
 # (branch rfsim_ocudu), for the oai-nrue-rfsim chart.
 #

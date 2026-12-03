@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # LEO inter-gNB (inter-satellite) handover on Kubernetes from the TOSSI RAN images: the run of OCUDU-RAN's
 # scripts/run_leo_ho_rfsim.sh (satellite 2 up at epoch + SAT2_AT s, handover at epoch + HO_AT s), with helm releases
 # instead of processes and remote control's trigger_handover instead of the console "ho" line.

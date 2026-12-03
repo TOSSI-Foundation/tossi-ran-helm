@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # A fronthaul "cable" on one node, for testing split 7.2x without a NIC: a veth pair whose ends
 # are the DU port (ofh-du, the gNB's ru_ofh network_interface) and the O-RU port (ofh-ru, the
 # ru_emulator's). The MACs are the ones tossi-ran's values-split7_2-ru-emulator.yaml and the

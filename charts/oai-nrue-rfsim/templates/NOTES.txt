@@ -1,3 +1,7 @@
+{{- /*
+SPDX-FileCopyrightText: 2026 TOSSI Foundation
+SPDX-License-Identifier: Apache-2.0
+*/ -}}
 {{- $fullname := include "oai-nrue.fullname" . -}}
 {{ .Values.replicaCount }} simulated UE(s) deployed to namespace {{ .Release.Namespace }}, dialling the gNB at {{ include "oai-nrue.serverAddr" . }}:{{ .Values.rfsim.serverPort }}.
 {{- $first := add .Values.subscriber.imsiBase 1 }}

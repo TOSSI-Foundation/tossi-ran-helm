@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # O-DU (monolithic L1+L2) — ZMQ radio, 40 MHz variant of du_liteon_zmq.yaml.
 #
 # 40 MHz / 30 kHz SCS -> 106 RB -> FFT 2048 -> srate 61.44 Msps.

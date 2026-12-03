@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # rfsim regression on Kubernetes: install the testbed (gNB, or CU + DU with -s) against each
 # core, then attach 1, 4 and 8 OAI nrUEs with ping and iperf3 through every tunnel
 # (tools/k8s-e2e.sh), run `helm test` at 8 UEs, and report restarts and log errors.

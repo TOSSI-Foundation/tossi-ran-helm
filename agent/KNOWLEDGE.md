@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 TOSSI Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # What running every TOSSI RAN stack taught us
 
 From the test campaign of 2026-11-02..04: every Docker Hub image, every stack of the NMS's RAN Deploy tab, on a

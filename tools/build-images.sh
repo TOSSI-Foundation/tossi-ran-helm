@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # Build the container images the charts use, from the root of this project, on an x86-64 host
 # with docker (BuildKit) and internet access:
 #   tossi-ran       localhost/tossi-ran:ubuntu-24.04-<avx2|avx512>-0fc9ea0

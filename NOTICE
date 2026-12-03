@@ -1,0 +1,32 @@
+TOSSI RAN Helm
+Copyright 2026 TOSSI Foundation
+
+Files written by the TOSSI Foundation are licensed under the Apache License 2.0
+(LICENSE, LICENSES/Apache-2.0.txt). Each file states its own copyright and licence
+in its header, in a .license file next to it, or in REUSE.toml.
+
+This repository also contains:
+
+- Helm charts, chart documentation and helper templates from the OCUDU Helm charts
+  (https://gitlab.com/ocudu/ocudu_elements/ocudu_helm), Copyright (C) 2021-2026 Software
+  Radio Systems Limited, licensed under BSD-3-Clause-Open-MPI (LICENSES/BSD-3-Clause-Open-MPI.txt,
+  and the LICENSE file inside each such chart). These are the tossi-ran, tossi-ran-cu,
+  tossi-ran-du and tossi-ran-ru-emulator charts. Upstream files keep their original notices,
+  including files the TOSSI Foundation changed; files that combine OCUDU code with TOSSI
+  additions carry both copyright lines under BSD-3-Clause-Open-MPI. Every change is recorded
+  in the git history.
+- OCUDU gNB configuration files under ocudu/configs/, copied from TOSSI RAN (which is based on
+  OCUDU, https://gitlab.com/ocudu/ocudu). Each file keeps the notice it has in TOSSI RAN.
+- agent/dapp/package-manifest-v1.schema.json, from the OCUDU AI-RAN working group's
+  ocudu-dapp-platform, Copyright (C) 2026 DeepSig Inc., licensed under BSD-3-Clause-Clear
+  (LICENSES/BSD-3-Clause-Clear.txt). BSD-3-Clause-Clear grants no patent rights.
+
+Software these charts and images download or run (OCUDU, OpenAirInterface, srsRAN 4G, Open5GS,
+Sionna and others) is not part of this repository and stays under its own licence. In
+particular, the container images built by images/ contain OpenAirInterface (OAI Public
+License / CSSL) and srsRAN 4G (AGPL-3.0) software: anyone who distributes those images must
+meet those licences, including offering the corresponding source.
+
+TOSSI RAN is not affiliated with or endorsed by the OCUDU project, the Linux Foundation,
+Software Radio Systems, DeepSig Inc. or the OpenAirInterface Software Alliance. Their names
+are used only to say where the code comes from or what it works with.

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 """What runs, on every cluster this agent reaches (the Running card of the NMS's RAN and ISAC Deploy pages).
 
   clusters(view)                       one context per cluster: the kubeconfig's contexts that reach the same API server

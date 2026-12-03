@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
 # Transparent GEO NTN, OCUDU gNB over the rfsimulator, against an OAI nr-uesoftmodem. Ported from the ZMQ
 # testbed (ocudu-ntn configs/ntn/gnb_zmq_10mhz.yml + geo_ntn_fmt1.yml).
 

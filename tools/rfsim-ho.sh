@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # Inter-gNB (Xn) handover over the rfsimulator on Kubernetes, terrestrial: OCUDU-RAN's configs/gnb{1,2}_rfsim_ho_tossicore.yaml
 # (one carrier, PCI 1 and 2, XnAP between them on the node's loopback) with this site's core. One OAI UE is the
 # rfsimulator server both gNBs dial; it attaches through gNB 1, then gNB 2 comes up. The handover itself is the NMS's

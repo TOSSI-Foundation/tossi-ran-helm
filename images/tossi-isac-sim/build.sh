@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # build.sh NMS_REPO TAG [ENVS_FROM] : the tossi-isac-sim image from the NMS repo's isac-sim (the service) and envs/ (the
 # environments). ENVS_FROM: an earlier tossi-isac-sim image whose environments are reused (no package download but the
 # CPU torch), else they are built from envs/. Layers zstd-compressed (smaller downloads; containerd 1.5+ reads them).

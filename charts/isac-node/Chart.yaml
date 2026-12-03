@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 apiVersion: v2
 name: isac-node
 description: coRAN Labs ISAC node - OAI nr-uesoftmodem with the CSI-RS sensing tap on a USRP, sensing an OCUDU gNB's downlink CSI-RS/TRS (https://coranlabs.com/isac)

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # NR E-CID overlay: the UE reports its serving cell SS-RSRP every 1024 ms, which the CU-CP returns to the LMF's
 # E-CID Measurement Initiation (TS 38.455 8.2.1). Without it the UE has no measConfig and E-CID fails with
 # "requested-item-temporarily-not-available". Goes after leo_nrppa.yml (gnb_id 411, 30 bit).

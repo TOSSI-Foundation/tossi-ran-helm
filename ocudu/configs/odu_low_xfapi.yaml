@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # FAPI Split — O-DU Low (L1/PHY) — XFAPI BRIDGE topology.
 # Use with: ./odu_low -c configs/odu_low_xfapi.yaml
 #

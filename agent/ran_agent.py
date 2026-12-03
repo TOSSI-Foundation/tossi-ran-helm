@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """TOSSI RAN deploy agent: deploys and runs the lifecycle of TOSSI RAN stacks on any Kubernetes cluster, from this
 package's Helm charts and the TOSSI RAN images. Nothing is built or run on a host: every RAN process is a pod.
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # vendored NVIDIA MathDx SDK (licensed, 182 MB): fetched next to the image build, not kept in git
 images/tossi-ran-images/third_party/
 __pycache__/

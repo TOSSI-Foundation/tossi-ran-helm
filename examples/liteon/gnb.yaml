@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
 # LiteOn FlexFi O-RU (n78, 100 MHz, 4T4R) over Open Fronthaul 7.2 on this site's E810 VF 0000:51:11.0 (DPDK,
 # vfio-pci), PTP from ptp4l on the node. Tested on 2026-11-03 with a real UE attached. Site values: change the VF,
 # MACs and AMF for another site.

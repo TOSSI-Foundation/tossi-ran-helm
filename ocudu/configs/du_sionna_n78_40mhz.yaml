@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # O-DU with the Sionna ray-traced channel over a ZMQ transport.
 f1ap:
   cu_cp_addr: 127.0.10.1

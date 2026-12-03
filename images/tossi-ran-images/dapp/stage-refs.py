@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """stage-refs.py <sdk build dir> <out dir>: the reference dApp packages this TOSSI-RAN port runs (TOSSI-RAN
 docs/DAPP_CATALOG.md), each as its three files (artifact, <stem>.manifest.json, <stem>.spdx.json), and catalog.json:
 one entry per package, from its manifest, with what the port's rfsim runs showed.

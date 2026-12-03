@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # The LEO tracker: a read-only web page that follows an NTN run's gNB and UE logs and draws the satellites, switches,
 # handovers and the UE. It runs OCUDU-RAN's scripts/leo_tracker.py, given at install:
 #

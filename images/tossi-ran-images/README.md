@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 TOSSI Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # The TOSSI RAN images
 
 This folder builds the 28 TOSSI RAN images (pushed to docker.io/adityagairola23). It is built from one OCUDU-RAN commit,

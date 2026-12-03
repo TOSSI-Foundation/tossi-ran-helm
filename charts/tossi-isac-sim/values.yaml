@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 image:
   repository: docker.io/adityagairola23/tossi-isac-sim
   tag: "2.3.1-20261125"

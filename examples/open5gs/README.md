@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 TOSSI Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # Example: the rfsim testbed with Open5GS as the 5G core
 
 Runs `tossi-ran-rfsim-testbed` against **Open5GS** inside the same cluster instead of the OAI CN5G

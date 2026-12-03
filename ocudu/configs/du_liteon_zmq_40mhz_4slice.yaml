@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # O-DU (monolithic L1+L2) — ZMQ radio, 40 MHz, 4-SLICE / 8-UE variant.
 # ----------------------------------------------------------------------------
 # Clean dedicated config for: 4 network slices (sst1/sd1..sd4), 2 UEs per slice

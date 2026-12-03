@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """Live LEO tracker: satellites, satellite switches, handovers and the UE, straight from the logs.
 
 Follows the gNB log(s) and the UE log and serves a page with: a to-scale side view of every satellite, an

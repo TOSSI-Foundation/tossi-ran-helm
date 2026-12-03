@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 """Checks of the deploy agent that need no cluster:  python3 agent/test_agent.py"""
 import os
 import tempfile

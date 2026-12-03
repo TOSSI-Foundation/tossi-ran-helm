@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # Offline checks of the charts, no cluster needed:
 #   1. helm lint of every chart
 #   2. every values file of tossi-ran (gNB) and tossi-ran-du renders, and tossi-ran-cu; the

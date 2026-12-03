@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 TOSSI Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # Radio modes: what each needs, how to check it, what was tested
 
 `radio.mode` picks the radio; the matching values file carries a complete gNB config for it and

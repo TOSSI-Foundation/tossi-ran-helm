@@ -1,3 +1,9 @@
+{{/*
+SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+SPDX-FileCopyrightText: 2026 TOSSI Foundation
+SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+*/}}
+
 {{- if and .Values.tests.enabled .Values.ue.enabled }}
 {{- $name := printf "%s-e2e-test" .Release.Name }}
 {{- $hook := dict "helm.sh/hook" "test" "helm.sh/hook-delete-policy" "before-hook-creation,hook-succeeded" }}

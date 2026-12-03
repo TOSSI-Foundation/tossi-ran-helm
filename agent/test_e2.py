@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 """E2 to a Near-RT RIC (e2link.py): python3 agent/test_e2.py"""
 import e2link as e
 

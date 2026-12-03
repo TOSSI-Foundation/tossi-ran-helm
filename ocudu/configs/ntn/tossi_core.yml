@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # TOSSI core on server 3, with its LMF. Overlay, last on the command line:
 #   gnb -c configs/ntn/leo_rfsim_gnb.yml -c configs/ntn/leo_nrppa.yml -c configs/ntn/tossi_core.yml
 

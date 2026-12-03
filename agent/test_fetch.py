@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 """The agent's own image download: image names, platform choice, progress lines."""
 import os
 import subprocess

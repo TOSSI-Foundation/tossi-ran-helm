@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # tossi-ran-ml: OCUDU-RAN's AI-RAN trainers (ml/training, ml/analysis, the seed models), run by the RAN deploy agent as a
 # Kubernetes Job (agent/ran_agent.py train): BSR periodicity and UL MCS (scikit-learn), predictive CSI (Wiener; GRU on
 # torch). The context is ml/ of the OCUDU commit the DU images are built from (build.sh), so a model it trains is one

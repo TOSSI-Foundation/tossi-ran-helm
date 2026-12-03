@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 TOSSI Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # tossi-ran-du: TOSSI RAN DU with a selectable radio
 
 The DU (`odu`: radio, PHY, MAC, RLC) of a split TOSSI RAN gNB. It connects over F1 to a

@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 TOSSI Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # tossi-ran-cu: TOSSI RAN CU
 
 The CU (`ocu`: CU-CP and CU-UP, with RRC, PDCP, SDAP) of a split TOSSI RAN gNB. It connects to

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # AI-RAN: a feature block, remote control and a model from a ConfigMap (what the deploy agent's ai-ran-* stacks set)
 f1:
   cuAddr: cu-f1c

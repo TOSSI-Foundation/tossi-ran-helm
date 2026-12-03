@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 """An NTN stack's pass, read from its LEO tracker: in view with the UE served, or over with the UE gone (2026-11-27)."""
 import os, sys, tempfile
 os.environ.setdefault("TOSSI_RAN_VAR", tempfile.mkdtemp())

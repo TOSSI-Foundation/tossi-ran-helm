@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # python3 images/tossi-ran-host/test_nodeprep.py : the PCI arithmetic and the parts that need no hardware
 import sys
 from pathlib import Path

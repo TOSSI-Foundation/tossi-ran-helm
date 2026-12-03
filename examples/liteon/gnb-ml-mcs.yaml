@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
 # examples/liteon/gnb.yaml with the DU's UL MCS dataset logger on (ml_mcs, collect): a real UE's uplink
 # becomes AI studio datasets (ul_mcs_dataset_*.csv in the gNB's log folder, kept by the NMS: Datalake).
 # LiteOn FlexFi O-RU (n78, 100 MHz, 4T4R) over Open Fronthaul 7.2 on this site's E810 VF 0000:51:11.0 (DPDK,

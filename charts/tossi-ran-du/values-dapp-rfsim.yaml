@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # dApps over the rfsimulator (the deploy agent's *-dapp stacks write the same from dapp_values): the dapp image variant,
 # two reference packages from the refs image, the E3 bridge, and the DU's dapp: block (the Class B reference scheduler in
 # evaluation, the Class C spectrum dApp). tools/chart-checks.sh renders it and --dryruns the config in the dApp image.

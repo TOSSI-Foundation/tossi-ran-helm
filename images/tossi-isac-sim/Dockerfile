@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # tossi-isac-sim: the ISAC simulation service (TOSSI-NMS isac-sim) with the Python environments it runs Sionna, the PHY
 # and realsite in, from the exact package lists in envs/ (pip freeze of the GPU host's envs, 2026-11-24).
 # Runs on any server: with an NVIDIA GPU (runtimeClassName nvidia) Sionna ray tracing uses it, the driver and OptiX
