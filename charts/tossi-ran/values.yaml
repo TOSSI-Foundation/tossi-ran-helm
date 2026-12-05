@@ -10,7 +10,7 @@ replicaCount: 1
 image:
   # -- Registry and account of the TOSSI-RAN images: one image per role and radio, named as in the
   # TOSSI-RAN image sheet and published on Docker Hub
-  registry: docker.io/adityagairola23
+  registry: docker.io/tossifoundation
   # -- Image name or full repository. Empty: picked from `radio.mode` and `image.variant`: rfsim `tossi-ran-rfsim-mono`, zmq and split8
   # `tossi-ran-sdr-mono`, split7_2 `tossi-ran-commercial-mono`, the variant appended.
   # Set it to run another image (for example `localhost/tossi-ran`, the handover's one image for everything).
@@ -36,7 +36,7 @@ dapp:
   # -- reference packages (their stems, e.g. ref_scheduler_cpu) copied from refsImage's /dapps
   refs: []
   refsImage:
-    repository: docker.io/adityagairola23/tossi-dapp-refs
+    repository: docker.io/tossifoundation/tossi-dapp-refs
     tag: "910c70d"
   # -- uploaded packages: ConfigMaps whose binaryData is a package's three files (artifact, manifest, SBOM)
   packageConfigMaps: []
@@ -48,7 +48,7 @@ dapp:
   e3Bridge:
     enabled: false
     image:
-      repository: docker.io/adityagairola23/tossi-dapp-e3bridge
+      repository: docker.io/tossifoundation/tossi-dapp-e3bridge
       tag: "910c70d"
     port: 8110
   # -- container dApps: E3 clients run as sidecars, E3 on the loopback (E3_HOST, E3_PORT given):

@@ -23,14 +23,14 @@ docs: the compose from `OAI-RAN/doc/tutorial_resources/oai-cn5g`, then
 `OCUDU-RAN/tools/rfsim/provision.sql` for IMSIs 001010000000001–060. The AMF is 192.168.70.132,
 the data network (`oai-ext-dn`) 192.168.70.135.
 
-**2. Images.** The gNB, CU and DU images are pulled from Docker Hub (`adityagairola23`, see
-the TOSSI RAN images on docker.io/adityagairola23); the node needs an AVX-512 CPU and internet access, or the images pre-loaded into its
-containerd. The UE image (`docker.io/adityagairola23/oai-nrue-rfsim:ubuntu-24.04-595e3af`, TOSSI OAI-RAN
+**2. Images.** The gNB, CU and DU images are pulled from Docker Hub (`tossifoundation`, see
+the TOSSI RAN images on docker.io/tossifoundation); the node needs an AVX-512 CPU and internet access, or the images pre-loaded into its
+containerd. The UE image (`docker.io/tossifoundation/oai-nrue-rfsim:ubuntu-24.04-595e3af`, TOSSI OAI-RAN
 rfsim_ocudu) is pulled the same way; to build it yourself, from the root of this repository:
 
 ```bash
-docker build -f images/oai-nrue-rfsim/Dockerfile -t docker.io/adityagairola23/oai-nrue-rfsim:ubuntu-24.04-595e3af .
-docker save docker.io/adityagairola23/oai-nrue-rfsim:ubuntu-24.04-595e3af | sudo k3s ctr images import -
+docker build -f images/oai-nrue-rfsim/Dockerfile -t docker.io/tossifoundation/oai-nrue-rfsim:ubuntu-24.04-595e3af .
+docker save docker.io/tossifoundation/oai-nrue-rfsim:ubuntu-24.04-595e3af | sudo k3s ctr images import -
 ```
 
 **3. Install.**

@@ -10,7 +10,7 @@
 # x86-64-v4), so the node needs AVX-512 like the other TOSSI RAN images.
 #
 # Build from the root of this project:
-#   docker build -f images/xfapi/Dockerfile -t docker.io/adityagairola23/xfapi:2.3.0-98a7e7a .
+#   docker build -f images/xfapi/Dockerfile -t docker.io/tossifoundation/xfapi:2.3.0-98a7e7a .
 #
 # Not here: the Aerial modes need nvIPC sources packed from a running NVIDIA Aerial container (NVIDIA licence), and
 # the OAI modes need OAI's nFAPI sources synced in (sync_nfapi.sh) from the OAI L1 they talk to.

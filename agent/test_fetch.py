@@ -11,8 +11,8 @@ import ran_agent as r  # noqa: E402
 
 
 def test_image_names_resolve_to_their_registry():
-    assert r.image_ref("docker.io/adityagairola23/tossi-isac-sim:2.2-20261124") == (
-        "https://registry-1.docker.io", "adityagairola23/tossi-isac-sim", "2.2-20261124")
+    assert r.image_ref("docker.io/tossifoundation/tossi-isac-sim:2.2-20261124") == (
+        "https://registry-1.docker.io", "tossifoundation/tossi-isac-sim", "2.2-20261124")
     assert r.image_ref("busybox") == ("https://registry-1.docker.io", "library/busybox", "latest")
     assert r.image_ref("curlimages/curl:8.11.1") == ("https://registry-1.docker.io", "curlimages/curl", "8.11.1")
     assert r.image_ref("ghcr.io/org/app@sha256:ab") == ("https://ghcr.io", "org/app", "sha256:ab")
@@ -92,29 +92,29 @@ def test_the_running_list_reads_every_cluster_and_names_the_address():
     assert any(x["group"] == "ISAC" for x in got)
 
 def test_images_built_for_avx512_are_found_unless_their_avx2_build_is_used():
-    imgs = ["docker.io/adityagairola23/tossi-ran-cu:avx2", "docker.io/adityagairola23/tossi-ran-rfsim-du-sionna:ba333-rfsimfix-avx2",
-            "docker.io/adityagairola23/isac-node:7e46491146", "docker.io/library/busybox:1.36",
-            "docker.io/adityagairola23/tossi-ran-commercial-du:latest", "docker.io/adityagairola23/tossi-isac-sim:2.3-20261125"]
-    assert r.avx512_only(imgs) == ["docker.io/adityagairola23/isac-node:7e46491146",
-                                   "docker.io/adityagairola23/tossi-ran-commercial-du:latest"]
+    imgs = ["docker.io/tossifoundation/tossi-ran-cu:avx2", "docker.io/tossifoundation/tossi-ran-rfsim-du-sionna:ba333-rfsimfix-avx2",
+            "docker.io/tossifoundation/isac-node:7e46491146", "docker.io/library/busybox:1.36",
+            "docker.io/tossifoundation/tossi-ran-commercial-du:latest", "docker.io/tossifoundation/tossi-isac-sim:2.3-20261125"]
+    assert r.avx512_only(imgs) == ["docker.io/tossifoundation/isac-node:7e46491146",
+                                   "docker.io/tossifoundation/tossi-ran-commercial-du:latest"]
 
 
 def test_the_post_renderer_swaps_only_images_with_an_avx2_build():
-    src = ('- image: "docker.io/adityagairola23/tossi-ran-cu:latest"\n'
-           '- image: docker.io/adityagairola23/isac-node:7e46491146\n'
-           '- image: docker.io/adityagairola23/tossi-ran-commercial-du:latest\n'
+    src = ('- image: "docker.io/tossifoundation/tossi-ran-cu:latest"\n'
+           '- image: docker.io/tossifoundation/isac-node:7e46491146\n'
+           '- image: docker.io/tossifoundation/tossi-ran-commercial-du:latest\n'
            '- image: docker.io/library/busybox:1.36\n')
     out = subprocess.run([os.path.join(os.path.dirname(os.path.abspath(__file__)), "avx2-images.sh")], input=src,
                          text=True, capture_output=True).stdout
-    assert out.splitlines() == ['- image: "docker.io/adityagairola23/tossi-ran-cu:avx2"',
-                                '- image: docker.io/adityagairola23/isac-node:7e46491146-avx2',
-                                '- image: docker.io/adityagairola23/tossi-ran-commercial-du:latest',
+    assert out.splitlines() == ['- image: "docker.io/tossifoundation/tossi-ran-cu:avx2"',
+                                '- image: docker.io/tossifoundation/isac-node:7e46491146-avx2',
+                                '- image: docker.io/tossifoundation/tossi-ran-commercial-du:latest',
                                 '- image: docker.io/library/busybox:1.36']
     assert "--post-renderer" in r.PREAMBLE and "CPU_AVX2" in r.PREAMBLE
 
 
 def test_the_rfsimfix_du_maps_to_its_avx2_build_from_the_latest_source():
     out = subprocess.run([os.path.join(os.path.dirname(os.path.abspath(__file__)), "avx2-images.sh")],
-                         input='- image: "docker.io/adityagairola23/tossi-ran-rfsim-du-sionna:ba333-rfsimfix"\n',
+                         input='- image: "docker.io/tossifoundation/tossi-ran-rfsim-du-sionna:ba333-rfsimfix"\n',
                          text=True, capture_output=True).stdout
-    assert out.strip() == '- image: "docker.io/adityagairola23/tossi-ran-rfsim-du-sionna:073c1e279b-avx2"'
+    assert out.strip() == '- image: "docker.io/tossifoundation/tossi-ran-rfsim-du-sionna:073c1e279b-avx2"'

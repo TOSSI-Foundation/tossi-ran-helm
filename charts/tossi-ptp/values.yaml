@@ -9,7 +9,7 @@ node: ""
 interface: ""
 
 image:
-  repository: docker.io/adityagairola23/tossi-ran-host
+  repository: docker.io/tossifoundation/tossi-ran-host
   tag: "0.1.0"
   pullPolicy: IfNotPresent
 

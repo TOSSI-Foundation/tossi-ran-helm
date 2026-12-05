@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 image:
-  repository: docker.io/adityagairola23/tossi-isac-sim
+  repository: docker.io/tossifoundation/tossi-isac-sim
   tag: "2.3.1-20261125"
   pullPolicy: IfNotPresent
 # the GPU server's node (kubernetes.io/hostname); the agent sets it to the node it found the GPU on

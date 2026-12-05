@@ -192,7 +192,7 @@ stacks:
     images: [tossi-ran-cu, tossi-ran-rfsim-du-sionna, ue]
     knobs: [UES]
     needs: [core, hostnet]
-    vars: {SIONNA_DU_IMAGE: "docker.io/adityagairola23/tossi-ran-rfsim-du-sionna:ba333-rfsimfix"}
+    vars: {SIONNA_DU_IMAGE: "docker.io/tossifoundation/tossi-ran-rfsim-du-sionna:ba333-rfsimfix"}
     prep: sed "s#__LIVE_CHANNEL__#${LIVE_CHANNEL:-127.0.0.1:5566}#" "$H/charts/tossi-ran-rfsim-testbed/values-isac-live.yaml" > "$OUT/live.yaml"
     run: |
       helm upgrade --install $REL "$H/charts/tossi-ran-rfsim-testbed" -f "$H/charts/tossi-ran-rfsim-testbed/values-cu-du.yaml" -f "$OUT/live.yaml" $(core) $(bind cu) $(img cu.image) $(img du.image) ${SIONNA_DU_IMAGE:+--set du.image.repository=${SIONNA_DU_IMAGE%:*} --set du.image.tag=${SIONNA_DU_IMAGE##*:} --set du.image.pullPolicy=IfNotPresent} $(ueimg ue.image) $(sub ue.subscriber) --set ue.replicaCount=$UES --set ue.keepalive.enabled=${PING_TARGET:+true}${PING_TARGET:-false} ${PING_TARGET:+--set ue.keepalive.target=$PING_TARGET} --set tests.enabled=false $MLF $DAPPF
@@ -618,7 +618,7 @@ stacks:
     sim_ues: 1
     site: {SITE_VALUES: examples/liteon/gnb.yaml}
     vars: {USRP_ARGS: "type=x4xx,addr=192.168.20.2,clock_source=external,time_source=external",
-           ISAC_IMAGE: "docker.io/adityagairola23/isac-node:7e46491146"}
+           ISAC_IMAGE: "docker.io/tossifoundation/isac-node:7e46491146"}
     # in prep, not run: the check renders the charts with it before anything is installed
     prep: |
       printf 'usrp:\n  args: "%s"\nkeepalive:\n  target: "%s"\n' "$USRP_ARGS" "${PING_TARGET:-8.8.8.8}" > "$OUT/isac.yaml"
@@ -645,8 +645,8 @@ stacks:
     # SIONNA_DU_IMAGE: the published sionna DU (ba333) requires ZMQ ports even over the rfsimulator transport ("ZMQ
     # transmission channel arguments out of bounds"); this one has the fix (OCUDU 2eb6e5015f on ba333).
     # Empty: the chart's own (registry/tossi-ran-rfsim-du-sionna:latest).
-    vars: {ISAC_IMAGE: "docker.io/adityagairola23/isac-node:7e46491146",
-           SIONNA_DU_IMAGE: "docker.io/adityagairola23/tossi-ran-rfsim-du-sionna:ba333-rfsimfix"}
+    vars: {ISAC_IMAGE: "docker.io/tossifoundation/isac-node:7e46491146",
+           SIONNA_DU_IMAGE: "docker.io/tossifoundation/tossi-ran-rfsim-du-sionna:ba333-rfsimfix"}
     # placeholders until the service sets its addresses: a check from the Deploy page still renders; a deploy refuses
     prep: sed "s#__LIVE_CHANNEL__#${LIVE_CHANNEL:-127.0.0.1:5566}#" "$H/charts/tossi-ran-rfsim-testbed/values-isac-live.yaml" > "$OUT/isac-live.yaml"
     run: |
@@ -664,7 +664,7 @@ stacks:
     images: [tossi-ran-rfsim-mono-sensing, senf-sensing-test]
     # the core with its SenF (TossiCore deploys it with the NEF); Ns is at the AMF's N2 address, port 38500
     needs: [core]
-    vars: {SENSING_GNB_IMAGE: "docker.io/adityagairola23/tossi-ran-rfsim-mono-sensing:senf-29377f611b-avx2-e4dcae0"}
+    vars: {SENSING_GNB_IMAGE: "docker.io/tossifoundation/tossi-ran-rfsim-mono-sensing:senf-29377f611b-avx2-e4dcae0"}
     run: |
       [ -n "$AMF" ] || { echo "no core to sense for: the SenF is reached at the core's AMF address (deploy TossiCore first)"; exit 1; }
       helm upgrade --install $REL "$H/charts/tossi-ran" -f "$H/charts/tossi-ran/values-senf-sensing.yaml" $(core) $(pin) --set image.repository=${SENSING_GNB_IMAGE%:*} --set image.tag=${SENSING_GNB_IMAGE##*:} --set image.pullPolicy=IfNotPresent --set-string configOverlay.sensing.senf_addr=$AMF
@@ -678,7 +678,7 @@ stacks:
     rel: isac
     images: [isac]
     needs: [recordings]
-    vars: {ISAC_IMAGE: "docker.io/adityagairola23/isac-node:7e46491146", ISAC_RECORDINGS: /var/lib/tossi-ran/isac-recordings}
+    vars: {ISAC_IMAGE: "docker.io/tossifoundation/isac-node:7e46491146", ISAC_RECORDINGS: /var/lib/tossi-ran/isac-recordings}
     run: |
       helm upgrade --install isac "$H/charts/isac-node" --set ue.enabled=false --set viz.recordings=$ISAC_RECORDINGS $(pin) --set image.repository=${ISAC_IMAGE%:*} --set image.tag=${ISAC_IMAGE##*:} --set-file viz.config="$OUT/viz.json"
     status: tested
@@ -705,7 +705,7 @@ stacks:
     knobs: [ML_MODE, SIM_UE]
     needs: [core, hostnet]
     sims_from: ue-sim
-    vars: {SIONNA_DU_IMAGE: "docker.io/adityagairola23/tossi-ran-rfsim-du-sionna:ba333-rfsimfix"}   # with LIVE_CHANNEL (isac-live-sim)
+    vars: {SIONNA_DU_IMAGE: "docker.io/tossifoundation/tossi-ran-rfsim-du-sionna:ba333-rfsimfix"}   # with LIVE_CHANNEL (isac-live-sim)
     prep: &airan_prep '[ -z "$LIVE_CHANNEL" ] || sed "s#__LIVE_CHANNEL__#$LIVE_CHANNEL#" "$H/charts/tossi-ran-rfsim-testbed/values-isac-live.yaml" > "$OUT/live.yaml"'
     run: &airan_run |
       helm upgrade --install $REL "$H/charts/tossi-ran-rfsim-testbed" -f "$H/charts/tossi-ran-rfsim-testbed/values-cu-du.yaml" ${LIVE_CHANNEL:+-f "$OUT/live.yaml"} -f "$OUT/ml.yaml" $(core) $(bind cu) $(img cu.image) $(img du.image) ${LIVE_CHANNEL:+${SIONNA_DU_IMAGE:+--set du.image.repository=${SIONNA_DU_IMAGE%:*} --set du.image.tag=${SIONNA_DU_IMAGE##*:} --set du.image.pullPolicy=IfNotPresent}} --set ue.enabled=$([ "$SIM_UE" = 0 ] && echo false || echo true) --set ue.replicaCount=$([ "$SIM_UE" = 0 ] && echo 1 || echo "$SIM_UE") ${PING_TARGET:+--set ue.keepalive.enabled=true --set ue.keepalive.target=$PING_TARGET} $(ueimg ue.image) $(sub ue.subscriber) --set tests.enabled=false
@@ -722,7 +722,7 @@ stacks:
     knobs: [ML_MODE, SIM_UE]
     needs: [core, hostnet]
     sims_from: ue-sim
-    vars: {SIONNA_DU_IMAGE: "docker.io/adityagairola23/tossi-ran-rfsim-du-sionna:ba333-rfsimfix"}   # with LIVE_CHANNEL (isac-live-sim)
+    vars: {SIONNA_DU_IMAGE: "docker.io/tossifoundation/tossi-ran-rfsim-du-sionna:ba333-rfsimfix"}   # with LIVE_CHANNEL (isac-live-sim)
     prep: *airan_prep
     run: *airan_run
     ml: *ai_csi
@@ -738,7 +738,7 @@ stacks:
     knobs: [MCS_ML_MODE, SIM_UE]
     needs: [core, hostnet]
     sims_from: ue-sim
-    vars: {SIONNA_DU_IMAGE: "docker.io/adityagairola23/tossi-ran-rfsim-du-sionna:ba333-rfsimfix"}   # with LIVE_CHANNEL (isac-live-sim)
+    vars: {SIONNA_DU_IMAGE: "docker.io/tossifoundation/tossi-ran-rfsim-du-sionna:ba333-rfsimfix"}   # with LIVE_CHANNEL (isac-live-sim)
     prep: *airan_prep
     run: *airan_run
     ml: *ai_ml_mcs

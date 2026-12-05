@@ -10,4 +10,4 @@ ctx=$(mktemp -d); trap 'rm -rf "$ctx"' EXIT
 cp -r "$here/Dockerfile" "$here/envs" "$here/nohugetlb.c" "$ctx/"
 mkdir "$ctx/service" && (cd "$nms/isac-sim" && tar c --exclude=__pycache__ --exclude='*.pyc' app isac-tools sionna-map requirements.txt) | tar x -C "$ctx/service"
 docker buildx build --build-arg ENVS_FROM="$from" \
-  --output "type=image,name=docker.io/adityagairola23/tossi-isac-sim:$tag,compression=zstd,compression-level=19,force-compression=true,oci-mediatypes=true" "$ctx"
+  --output "type=image,name=docker.io/tossifoundation/tossi-isac-sim:$tag,compression=zstd,compression-level=19,force-compression=true,oci-mediatypes=true" "$ctx"

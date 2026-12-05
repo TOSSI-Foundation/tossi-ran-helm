@@ -87,8 +87,8 @@ the O-RU vendor guide or its OCUDU integration guide.
 ## The image
 
 The published OCUDU images have no rfsimulator driver, and each carries only one of UHD or DPDK. This chart
-uses the TOSSI RAN images on Docker Hub instead (`adityagairola23`, every radio driver in each). It picks the image
-from `radio.mode` and `image.variant`, and nothing needs building: see the TOSSI RAN images on docker.io/adityagairola23. To run your own
+uses the TOSSI RAN images on Docker Hub instead (`tossifoundation`, every radio driver in each). It picks the image
+from `radio.mode` and `image.variant`, and nothing needs building: see the TOSSI RAN images on docker.io/tossifoundation. To run your own
 build, set `image.repository` and `image.tag`.
 
 It holds `gnb` with the rfsimulator, ZeroMQ, UHD 4.9 and DPDK 25.11 drivers, `ru_emulator`, the UHD
@@ -140,7 +140,7 @@ the guides in [docs/](docs/) (SR-IOV, hugepages, network modes, security, O1, IP
 | Area | ocudu-gnb 3.15.0 | tossi-ran |
 |---|---|---|
 | Radios | split 7.2 or split 8, by image (`gnb-dpdk` / `gnb-uhd`) and config | rfsim, ZeroMQ, split 8, split 7.2 in one image, by `radio.mode` |
-| Image | `ocudu/gnb-dpdk` (avx512) | `adityagairola23/tossi-ran-<radio>-mono[-<variant>]` from OCUDU-RAN dev_26_10 (avx512), from `radio.mode` and `image.variant` |
+| Image | `ocudu/gnb-dpdk` (avx512) | `tossifoundation/tossi-ran-<radio>-mono[-<variant>]` from OCUDU-RAN dev_26_10 (avx512), from `radio.mode` and `image.variant` |
 | Default `config` | split 7.2 cell | TOSSI rfsim cell (40 MHz n78), AMF 192.168.70.132 (OAI CN5G), logs at `warning` with per-UE scheduler metrics |
 | Checks of config against the pod | — | per mode, see above |
 | USB USRP | not handled | `radio.split8.usb` |

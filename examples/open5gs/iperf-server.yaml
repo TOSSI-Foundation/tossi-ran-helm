@@ -30,7 +30,7 @@ spec:
         runAsUser: 65534
       containers:
         - name: iperf3
-          image: docker.io/adityagairola23/oai-nrue-rfsim:ubuntu-24.04-595e3af
+          image: docker.io/tossifoundation/oai-nrue-rfsim:ubuntu-24.04-595e3af
           imagePullPolicy: IfNotPresent
           command: ["/usr/bin/catatonit", "--", "/bin/sh", "-c"]
           args:

@@ -10,7 +10,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 OCUDU=${OCUDU:-../../../OCUDU-RAN}
 REV=${REV:-ba333fef16}
-REGISTRY=${REGISTRY:-docker.io/adityagairola23}
+REGISTRY=${REGISTRY:-docker.io/tossifoundation}
 TAG=0.1.0-${REV:0:5}${CUDA:+-cuda}
 ctx=$(mktemp -d)
 trap 'rm -rf "$ctx"' EXIT

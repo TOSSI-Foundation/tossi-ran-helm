@@ -94,7 +94,7 @@ What it sets up is not kept across a reboot (sysfs, `ip link`). The next deploy 
 ## Checking a node by hand
 
 ```bash
-docker run --rm --privileged --net host --pid host docker.io/adityagairola23/tossi-ran-host:0.1.2 \
+docker run --rm --privileged --net host --pid host docker.io/tossifoundation/tossi-ran-host:0.1.2 \
   python3 /usr/local/bin/nodeprep.py check '{"fronthaul": {"vfs": [{"pci": "0000:51:11.0"}], "vlan": 564, "driver": "vfio-pci"}, "ptp": {}}'
 ```
 

@@ -65,7 +65,7 @@ PROBE_IMAGE = os.environ.get("TOSSI_RAN_PROBE_IMAGE", "docker.io/library/busybox
 FETCH_IMAGE = os.environ.get("TOSSI_RAN_FETCH_IMAGE", "docker.io/curlimages/curl:8.11.1")
 FETCH_CACHE = "/var/lib/tossi-image-cache"
 FETCH_STALL = int(os.environ.get("TOSSI_RAN_FETCH_STALL", "1800"))   # seconds with no byte downloaded before it gives up
-CHART_REGISTRY = "docker.io/adityagairola23"  # the charts' default image.registry
+CHART_REGISTRY = "docker.io/tossifoundation"  # the charts' default image.registry
 LABEL = "app.kubernetes.io/managed-by=tossi-ran-agent"
 # the namespace every RAN this agent deploys lives in (like the core's tossi-core); helm and kubectl default to it
 NS = os.environ.get("TOSSI_RAN_NAMESPACE", "tossi-ran")
@@ -75,7 +75,7 @@ if not re.fullmatch(r"[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?", NS):
 # installed it in "default"); a deploy or stop removes it there
 OUR_CHARTS = ("tossi-ran", "tossi-ptp", "oai-nrue-rfsim", "srsue-zmq", "isac-node", "leo-tracker", "tossi-isac-sim")
 # the ISAC simulation service (charts/tossi-isac-sim): Sionna on a GPU server, deployed for isac-live-sim (need isac-service)
-ISAC_SIM_IMAGE = os.environ.get("TOSSI_ISAC_SIM_IMAGE", "docker.io/adityagairola23/tossi-isac-sim:2.3.1-20261125")
+ISAC_SIM_IMAGE = os.environ.get("TOSSI_ISAC_SIM_IMAGE", "docker.io/tossifoundation/tossi-isac-sim:2.3.1-20261125")
 ISAC_SIM_RELEASE, ISAC_SIM_SECRET, ISAC_SIM_PORT = "tossi-isac-sim", "tossi-isac-sim", 8110
 (VAR / "jobs").mkdir(parents=True, exist_ok=True)
 
@@ -787,7 +787,7 @@ _reports: dict = {}
 # node is asked and set up by nodeprep.py (image tossi-ran-host) in a privileged pod; PTP runs from charts/tossi-ptp.
 # Nothing here names a server: a site's values describe its hardware (examples/liteon: an E810; README: ConnectX).
 
-HOST_IMAGE = os.environ.get("TOSSI_RAN_HOST_IMAGE") or "docker.io/adityagairola23/tossi-ran-host:0.1.2"
+HOST_IMAGE = os.environ.get("TOSSI_RAN_HOST_IMAGE") or "docker.io/tossifoundation/tossi-ran-host:0.1.2"
 PTP_WAIT = int(os.environ.get("TOSSI_RAN_PTP_WAIT") or 180)    # s a deploy waits for PTP to lock before the gNB
 _PCI = re.compile(r"^[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-7]$")
 _IFACE = re.compile(r"^[\w.-]{1,15}$")
@@ -1507,7 +1507,7 @@ def nms_block(s: dict, je: dict) -> str:
 
 ML = VAR / "ml"
 RUNS_DIR = os.environ.get("TOSSI_RAN_RUNS_DIR", "")
-ML_IMAGE = os.environ.get("TOSSI_RAN_ML_IMAGE") or "docker.io/adityagairola23/tossi-ran-ml:0.1.0-ba333"
+ML_IMAGE = os.environ.get("TOSSI_RAN_ML_IMAGE") or "docker.io/tossifoundation/tossi-ran-ml:0.1.0-ba333"
 ML_IMAGE_CUDA = os.environ.get("TOSSI_RAN_ML_IMAGE_CUDA", "")
 MODEL_DIR = "/etc/tossi-ran/ml"          # where the DU sees its model (a ConfigMap volume named ml-model, never *config*)
 DATA_DIR = "/var/log/tossi-ran/ml"       # where the DU writes its datasets: its log folder, which the NMS keeps
@@ -2629,7 +2629,7 @@ MANIFEST_TYPES = ("application/vnd.oci.image.index.v1+json", "application/vnd.do
 
 
 def image_ref(img: str) -> tuple[str, str, str]:
-    """docker.io/adityagairola23/x:1 -> (https://registry-1.docker.io, adityagairola23/x, 1); a bare name is Docker Hub's."""
+    """docker.io/tossifoundation/x:1 -> (https://registry-1.docker.io, tossifoundation/x, 1); a bare name is Docker Hub's."""
     name, tag = img, "latest"
     if "@" in name:
         name, tag = name.split("@", 1)

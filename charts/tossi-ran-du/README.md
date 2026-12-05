@@ -58,7 +58,7 @@ default use PLMN 00101, TAC 1, SST 1; for another network set the same `core.plm
 
 | Area | ocudu-du 1.14.0 | tossi-ran-du |
 |---|---|---|
-| Image | `registry.gitlab.com/ocudu/ocudu/images/du-dpdk` | `adityagairola23/tossi-ran-<radio>-du[-<variant>]` from `radio.mode` and `image.variant` |
+| Image | `registry.gitlab.com/ocudu/ocudu/images/du-dpdk` | `tossifoundation/tossi-ran-<radio>-du[-<variant>]` from `radio.mode` and `image.variant` |
 | Radio | the config's `ru_*` section, unchecked | `radio.mode` with render-time checks and a values file per radio; rfsim/zmq Service and port; B2xx USB device |
 | F1 addresses | in the config, by hand | `f1.cuAddr` sets `f1ap.addrs`; the entrypoint fills in the bind addresses |
 | `core.*`, `logLevel` | none | override the cell's PLMN/TAC/slice and `log.all_level` |

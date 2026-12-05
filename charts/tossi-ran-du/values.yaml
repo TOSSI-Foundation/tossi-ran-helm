@@ -5,7 +5,7 @@
 image:
   # -- Registry and account of the TOSSI-RAN images: one image per role and radio, named as in the
   # TOSSI-RAN image sheet and published on Docker Hub
-  registry: docker.io/adityagairola23
+  registry: docker.io/tossifoundation
   # -- Image name or full repository. Empty: picked from `radio.mode` and `image.variant`: rfsim `tossi-ran-rfsim-du`, zmq and split8
   # `tossi-ran-sdr-du`, split7_2 `tossi-ran-commercial-du`, the variant appended.
   # Set it to run another image (for example `localhost/tossi-ran`, the handover's one image for everything).
@@ -48,7 +48,7 @@ fapi:
       requests: {cpu: 2, memory: 6Gi, hugepages-1Gi: 4Gi}
   xfapi:
     # -- images/xfapi/Dockerfile (coRAN Labs xFAPI 2.3.0, DPDK 25.11.2 as the TOSSI images)
-    repository: docker.io/adityagairola23/xfapi
+    repository: docker.io/tossifoundation/xfapi
     tag: "2.3.0-98a7e7a"
     bin: xfapi_ocudu_ocudu
     # -- xFAPI's config (its ocudu_ocudu_config.yaml as text: DPDK file prefix, xSM sizes, the forwarders' CPUs and
@@ -76,7 +76,7 @@ dapp:
   # -- reference packages (their stems, e.g. ref_scheduler_cpu) copied from refsImage's /dapps
   refs: []
   refsImage:
-    repository: docker.io/adityagairola23/tossi-dapp-refs
+    repository: docker.io/tossifoundation/tossi-dapp-refs
     tag: "910c70d"
   # -- uploaded packages: ConfigMaps whose binaryData is a package's three files (artifact, manifest, SBOM)
   packageConfigMaps: []
@@ -88,7 +88,7 @@ dapp:
   e3Bridge:
     enabled: false
     image:
-      repository: docker.io/adityagairola23/tossi-dapp-e3bridge
+      repository: docker.io/tossifoundation/tossi-dapp-e3bridge
       tag: "910c70d"
     port: 8110
   # -- container dApps: E3 clients run as sidecars, E3 on the loopback (E3_HOST, E3_PORT given):

@@ -8,7 +8,7 @@ it as a Kubernetes Job, copies the chosen datasets in, runs the stack's trainer 
 copies the model out. Nothing runs on the host.
 
 ```bash
-./build.sh                 # docker.io/adityagairola23/tossi-ran-ml:0.1.0-ba333
+./build.sh                 # docker.io/tossifoundation/tossi-ran-ml:0.1.0-ba333
 CUDA=1 ./build.sh          # ...-cuda, torch with CUDA for the CSI GRU on a GPU node
 PUSH=1 ./build.sh          # and push (docker login first)
 ```

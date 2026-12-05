@@ -6,7 +6,7 @@
 #   tossi-ran       localhost/tossi-ran:ubuntu-24.04-<avx2|avx512>-0fc9ea0
 #                   gnb, ocu (CU), odu (DU) with rfsim, ZeroMQ, UHD and DPDK, plus ru_emulator
 #   srsue-zmq       localhost/srsue-zmq:ubuntu-22.04-23.11       srsUE for radio.mode zmq
-#   oai-nrue-rfsim  docker.io/adityagairola23/oai-nrue-rfsim:ubuntu-24.04-595e3af OAI nrUE for radio.mode rfsim (the chart's default)
+#   oai-nrue-rfsim  docker.io/tossifoundation/oai-nrue-rfsim:ubuntu-24.04-595e3af OAI nrUE for radio.mode rfsim (the chart's default)
 #
 # tossi-ran is built from kriish's OCUDU-RAN branch dev_26_10 at 0fc9ea0, which is not on
 # GitHub: give a git repository that has it, or the bundle shipped with the handover
@@ -65,7 +65,7 @@ for img in "${IMAGES[@]}"; do
         import "$tag"
         ;;
     oai-nrue-rfsim)
-        tag=docker.io/adityagairola23/oai-nrue-rfsim:ubuntu-24.04-595e3af
+        tag=docker.io/tossifoundation/oai-nrue-rfsim:ubuntu-24.04-595e3af
         docker build -f images/oai-nrue-rfsim/Dockerfile -t "$tag" .
         import "$tag"
         ;;

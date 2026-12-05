@@ -12,7 +12,7 @@ replicaCount: 1
 image:
   # -- Container image repository: images/oai-nrue-rfsim/Dockerfile built from TOSSI OAI-RAN (branch rfsim_ocudu),
   # on Docker Hub. A build of your own: push it to a registry the nodes pull from and change this (or UE_IMAGE).
-  repository: docker.io/adityagairola23/oai-nrue-rfsim
+  repository: docker.io/tossifoundation/oai-nrue-rfsim
   # -- Image pull policy
   pullPolicy: IfNotPresent
   # -- Image tag, `<os>-<fork commit>`. Always quote in values files.

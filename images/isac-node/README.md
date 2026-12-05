@@ -26,11 +26,11 @@ Build and push (tag = the ISAC_node_nrUE commit, plus `latest`):
     docker push localhost:5050/coranlabs/isac-node:$REF && docker push localhost:5050/coranlabs/isac-node:latest
     curl -s localhost:5050/v2/coranlabs/isac-node/tags/list
 
-The charts and stacks pull `docker.io/adityagairola23/isac-node:<REF>` (the published name, like every TOSSI image).
+The charts and stacks pull `docker.io/tossifoundation/isac-node:<REF>` (the published name, like every TOSSI image).
 Tag the build with it too, and push it to Docker Hub for any other server:
 
-    docker tag localhost:5050/coranlabs/isac-node:$REF docker.io/adityagairola23/isac-node:$REF
-    docker push docker.io/adityagairola23/isac-node:$REF
+    docker tag localhost:5050/coranlabs/isac-node:$REF docker.io/tossifoundation/isac-node:$REF
+    docker push docker.io/tossifoundation/isac-node:$REF
 
 The registry listens on the host's loopback only and has no authentication. A cluster node on the same host pulls
 from it as `localhost:5050/...`. Other hosts need the registry bound to an address they reach, with TLS or their

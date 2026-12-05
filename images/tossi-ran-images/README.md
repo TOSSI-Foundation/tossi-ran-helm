@@ -3,7 +3,7 @@
 
 # The TOSSI RAN images
 
-This folder builds the 28 TOSSI RAN images (pushed to docker.io/adityagairola23). It is built from one OCUDU-RAN commit,
+This folder builds the 28 TOSSI RAN images (pushed to docker.io/tossifoundation). It is built from one OCUDU-RAN commit,
 in six compile runs:
 
 | Compile run | Builds | Used by |

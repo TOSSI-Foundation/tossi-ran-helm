@@ -11,7 +11,7 @@
 #
 # Build from the root of this project:
 #   docker build -f images/oai-nrue-rfsim/Dockerfile \
-#     -t docker.io/adityagairola23/oai-nrue-rfsim:ubuntu-24.04-595e3af .
+#     -t docker.io/tossifoundation/oai-nrue-rfsim:ubuntu-24.04-595e3af .
 #
 # Build args
 #   OS_VERSION       Ubuntu release for builder and runtime (OAI's images use noble)

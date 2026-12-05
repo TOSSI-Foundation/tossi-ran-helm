@@ -19,7 +19,7 @@ import sys
 import time
 from pathlib import Path
 
-REGISTRY = os.environ.get("REGISTRY", "adityagairola23")
+REGISTRY = os.environ.get("REGISTRY", "tossifoundation")
 SOURCE = os.environ.get("SOURCE", "../TOSSI-RAN")  # the OCUDU-RAN git repository (branch dev_26_10)
 # the dApp images: the TOSSI-RAN dApp repository (branch dapp_class_bc) and the OCUDU dApp SDK; their images carry the
 # tag DAPP_TAG (the dApp ref), never latest

@@ -17,7 +17,7 @@ ue:
 
 image:
   # coRAN Labs' ISAC node (images/isac-node/README.md), tagged with its ISAC_node_nrUE revision
-  repository: docker.io/adityagairola23/isac-node
+  repository: docker.io/tossifoundation/isac-node
   tag: "7e46491146"
   pullPolicy: IfNotPresent
 

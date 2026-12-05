@@ -40,7 +40,7 @@ tracking area in the config. The DUs' cells must be in that tracking area: give 
 
 | Area | ocudu-cu 1.15.0 | tossi-ran-cu |
 |---|---|---|
-| Image | `registry.gitlab.com/ocudu/ocudu/images/cu` | `adityagairola23/tossi-ran-cu` |
+| Image | `registry.gitlab.com/ocudu/ocudu/images/cu` | `tossifoundation/tossi-ran-cu` |
 | F1 addresses | in the config, by hand | filled in by the entrypoint (`f1.bindAddress`, else the pod IP) |
 | N2/N3 with hostNetwork | not injected | `network.bindAddress` |
 | Capabilities | adds SYS_NICE | adds SYS_NICE and IPC_LOCK: the `ocu` binary's file capabilities (upstream's image sets both), without which exec fails with EPERM |

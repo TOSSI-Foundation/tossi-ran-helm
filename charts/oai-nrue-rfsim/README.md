@@ -30,7 +30,7 @@ harness `rfsim_multi_ue.sh`. The chart replaces the harness's per-UE network nam
 
 ## Prerequisites
 
-1. **The image.** `docker.io/adityagairola23/oai-nrue-rfsim` on Docker Hub, built with
+1. **The image.** `docker.io/tossifoundation/oai-nrue-rfsim` on Docker Hub, built with
    [`images/oai-nrue-rfsim/Dockerfile`](../../images/oai-nrue-rfsim/Dockerfile); the nodes pull it.
 2. **A gNB with rfsimulator**, for example `tossi-ran`, whose cell matches `radio`. The
    defaults are the TOSSI 40 MHz n78 cell; for 100 MHz use `radio.prb=273` and `radio.ssb=180`.
@@ -63,7 +63,7 @@ iperf3 downlink and uplink through every UE) and prints a per-UE summary.
 | Key | Default | Description |
 |---|---|---|
 | `replicaCount` | `1` | Number of UEs (at most 64 with this OAI build) |
-| `image.repository` / `image.tag` | `docker.io/adityagairola23/oai-nrue-rfsim` / `ubuntu-24.04-595e3af` | UE image (TOSSI OAI-RAN rfsim_ocudu, commit 595e3af) |
+| `image.repository` / `image.tag` | `docker.io/tossifoundation/oai-nrue-rfsim` / `ubuntu-24.04-595e3af` | UE image (TOSSI OAI-RAN rfsim_ocudu, commit 595e3af) |
 | `podManagementPolicy` | `OrderedReady` | `OrderedReady` attaches UEs one by one; `Parallel` starts all at once |
 | `rfsim.serverAddr` | `""` (required) | gNB rfsim Service or IP; rendered with `tpl` |
 | `rfsim.serverPort` | `4043` | gNB rfsim port |

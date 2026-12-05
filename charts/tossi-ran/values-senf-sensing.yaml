@@ -20,7 +20,7 @@ resources:
 
 sidecars:
   - name: echo-emulator
-    image: docker.io/adityagairola23/senf-sensing-test:e4dcae0
+    image: docker.io/tossifoundation/senf-sensing-test:e4dcae0
     args: ["sensagent", "-standalone", "tcp://127.0.0.1:2001", "-mono", "-nh", "2", "-nv", "2",
            "-sionna", "/senf/paths-dev.json", "-txpower", "43", "-nf", "5"]
 

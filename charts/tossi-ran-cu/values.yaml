@@ -5,7 +5,7 @@
 image:
   # -- Registry and account of the TOSSI-RAN images: one image per role and radio, named as in the
   # TOSSI-RAN image sheet and published on Docker Hub
-  registry: docker.io/adityagairola23
+  registry: docker.io/tossifoundation
   # -- Image name or full repository. Empty: picked from the CU image, `tossi-ran-cu`.
   # Set it to run another image (for example `localhost/tossi-ran`, the handover's one image for everything).
   repository: ""
