@@ -2585,10 +2585,13 @@ def pull(j: Job, rep: dict, node: str) -> bool:
     pulls it, any runtime, no node access), local images imported from this host's docker."""
     ok = True
     for img in rep.get("images", []):
-        # an image the registry does not have (built here, not pushed: the dApp images) is imported from this host's
-        # docker every time: the kubelet's image GC drops unused ones when the disk is full, and nothing can pull it back
-        local = img.startswith("localhost/") or (
-            img.startswith("docker.io/") and "-dapp" in img and subprocess.run(["docker", "image", "inspect", img], capture_output=True).returncode == 0)
+        # only an image built here and never pushed (localhost/...) is imported from this host's docker; every other one,
+        # the dApp images too (on Docker Hub since 2026-12-05), is pulled from its registry. A host without docker never
+        # runs it (live 2026-12-06 four: FileNotFoundError 'docker' stopped every dApp deploy)
+        local = img.startswith("localhost/")
+        if local and shutil.which("docker") is None:
+            j.log(f"cannot import {img}: it is built locally (localhost/) and this host has no docker to take it from")
+            return False
         if local:
             ctr = _ctr()
             if not ctr:
