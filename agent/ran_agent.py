@@ -665,11 +665,17 @@ def running_everywhere() -> list[dict]:
         rn, nodes, _ = run(["kubectl", "--context", c, "--request-timeout=5s", "get", "nodes", "-o", "json"], 15)
         ips = [a["address"] for n in (json.loads(nodes).get("items", []) if rn == 0 else [])
                for a in n.get("status", {}).get("addresses", []) if a.get("type") == "InternalIP"]
-        for name, mine in runlist.stacks_on(set(rels), STACKS, last).items():
+        on = runlist.stacks_on(set(rels), STACKS, last)
+        for name, mine in on.items():
             found.append({"stack": name, "group": STACKS[name]["group"], "server": c, "address": ips[0] if len(ips) == 1 else "",
                           "state": runlist.state_of([rels[r] for r in mine], name in busy),
                           # its parts: the Helm releases it runs, each with Helm's word for it
                           "parts": [{"name": r, "state": rels[r]} for r in mine]})
+        # isac-live-sim deployed = its simulation service up; its own pods come with a run: shown, waiting for one
+        if ISAC_SIM_RELEASE in rels and "isac-live-sim" in STACKS and "isac-live-sim" not in on:
+            found.append({"stack": "isac-live-sim", "group": STACKS["isac-live-sim"]["group"], "server": c,
+                          "address": ips[0] if len(ips) == 1 else "", "state": "waiting for a run",
+                          "parts": [{"name": ISAC_SIM_RELEASE, "state": rels[ISAC_SIM_RELEASE]}]})
     _run_cache.update(t=time.time(), v=found)
     return found
 
@@ -924,6 +930,19 @@ def isac_pull_stuck(pods: list | None = None) -> bool:
                for p in pods for c in (p.get("status", {}).get("containerStatuses") or [])]
     running = any(p.get("status", {}).get("phase") == "Running" and not w for p, w in zip(pods, waiting or [""] * len(pods)))
     return bool(waiting) and not running and all(w in ("ErrImagePull", "ImagePullBackOff") for w in waiting)
+
+
+def isac_service_pods() -> list[dict]:
+    """The ISAC simulation service's pods as components ([] when it is not deployed on the selected server)."""
+    rc, out, _ = k("get", "pods", "-l", f"app.kubernetes.io/instance={ISAC_SIM_RELEASE}", "-o", "json")
+    out_ = []
+    for p in (json.loads(out).get("items") or [] if rc == 0 and out.strip() else []):
+        if p.get("status", {}).get("phase") in ("Succeeded", "Failed"):
+            continue
+        why = _why(p)
+        out_.append({"name": p["metadata"]["name"], "state": "down" if why else "up", "why": why, "pid": None,
+                     "node": p["spec"].get("nodeName"), "restarts": sum(c.get("restartCount", 0) for c in p["status"].get("containerStatuses") or [])})
+    return out_
 
 
 def isac_service_info() -> dict:
@@ -3865,7 +3884,14 @@ def api(method: str, path: str, q: dict, body: dict) -> tuple[int, object]:
     if method == "GET" and rest == "report":
         return 200, check(s, fresh=q.get("fresh", ["0"])[0] == "1")
     if method == "GET" and rest == "status":
-        return 200, {"stack": s["name"], "components": components(s), "pass": ntn_pass(s)}
+        comps = components(s)
+        if s["name"] == "isac-live-sim" and not comps:
+            # its deploy puts up the ISAC simulation service only; a run starts the stack's own pods (operator
+            # 2026-12-07: deployed OK, then "Not deployed" everywhere): the service shows, and what starts the rest
+            svc = isac_service_pods()
+            if svc:
+                return 200, {"stack": s["name"], "components": svc, "pass": None, "waiting": 'The ISAC simulation service runs; the CU, DU and ISAC UE start when a run starts: ISAC > Simulation, pick a scene, Start.'}
+        return 200, {"stack": s["name"], "components": comps, "pass": ntn_pass(s)}
     if method == "GET" and rest.startswith("logs/"):
         # a pod, or <pod>/<container> (one process of a pod of several, as components() lists it)
         pod, _, cont = rest[5:].partition("/")
