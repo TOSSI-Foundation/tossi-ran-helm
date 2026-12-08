@@ -47,8 +47,8 @@ fapi:
       limits: {cpu: 2, memory: 6Gi, hugepages-1Gi: 4Gi}
       requests: {cpu: 2, memory: 6Gi, hugepages-1Gi: 4Gi}
   xfapi:
-    # -- images/xfapi/Dockerfile (coRAN Labs xFAPI 2.3.0, DPDK 25.11.2 as the TOSSI images)
-    repository: docker.io/tossifoundation/xfapi
+    # -- images/xfapi/Dockerfile (coRAN Labs xFAPI 2.3.0, DPDK 25.11.2 as the TOSSI images); on the coRAN Labs Docker Hub (2026-12-08)
+    repository: docker.io/coranlabs/xfapi
     tag: "2.3.0-98a7e7a"
     bin: xfapi_ocudu_ocudu
     # -- xFAPI's config (its ocudu_ocudu_config.yaml as text: DPDK file prefix, xSM sizes, the forwarders' CPUs and
