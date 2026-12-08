@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 """Every packaged sub-chart (charts/*/charts/*.tgz) is rebuilt from its source: an old package once kept pulling a
 personal Docker Hub account after the sources moved to tossifoundation (operator 2026-12-07). Rebuild with
 `helm dependency update charts/<chart>`."""

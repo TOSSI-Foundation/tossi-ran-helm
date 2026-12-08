@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 """dApp images come from their registry like every image: a host without docker deploys them (2026-12-06, four)."""
 import os
 import tempfile

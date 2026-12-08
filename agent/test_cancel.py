@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 """Cancel and Stop during an install (operator 2026-12-07: Cancel showed cancelled, then the same deploy ran again; the
 timer went on; Stop did nothing while it installed)."""
 import os
