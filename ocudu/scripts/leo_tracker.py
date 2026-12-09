@@ -827,7 +827,7 @@ button{font:11px ui-monospace,monospace;background:transparent;color:var(--ink2)
 <div id="toasts" aria-live="polite"></div>
 <div class="wrap">
 <header>
- <div><div class="eyebrow">OCUDU gNB &middot; rfsimulator &middot; live from the gNB and UE logs</div>
+ <div><div class="eyebrow">rfsimulator &middot; live from the gNB and UE logs</div>
  <h1>LEO Tracker</h1></div>
  <div class="chips">
   <div class="chip"><span class="dot stale" id="live"></span><b id="clock">--:--:--</b><span>gNB UTC</span></div>
