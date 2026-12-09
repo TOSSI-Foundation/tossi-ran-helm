@@ -63,3 +63,20 @@ def test_an_operator_deploy_frees_e2_again(monkeypatch):
     r.JOBS.clear(); r.E2_HOLD.clear(); r.E2_HOLD.add("isac-live-sim")
     r.start(_stack(), "deploy", "admin"); r.JOBS[0].thread.join(5)
     assert "isac-live-sim" not in r.E2_HOLD
+
+
+def test_a_job_read_back_from_disk_never_stops_a_new_one(monkeypatch):
+    # operator 2026-12-09: after a restart, the E2 link said "Job object has no attribute thread"
+    import json
+    d = r.VAR / "jobs" / "20261209151940-9473af"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "job.json").write_text(json.dumps({"id": d.name, "stack": "isac-live-sim", "action": "deploy", "user": "admin",
+                                            "state": "ok", "rc": 0, "started": 1.0, "ended": 2.0}))
+    monkeypatch.setattr(r, "_steps", lambda j, s: True)
+    monkeypatch.setattr(r, "target", lambda: "t")
+    r.JOBS.clear(); r.E2_HOLD.clear()
+    r.load_jobs()
+    assert r.JOBS and not r.JOBS[0].alive()
+    code, _ = r.start(_stack(), "deploy", "e2-link")
+    assert code == 200
+    r.JOBS[0].thread.join(5)

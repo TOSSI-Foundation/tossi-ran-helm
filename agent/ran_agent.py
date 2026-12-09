@@ -1923,6 +1923,12 @@ _jobs_lock = threading.Lock()
 
 
 class Job:
+    # a job read back from disk (load_jobs) is made without __init__: these have to be there all the same (operator
+    # 2026-12-09: "'Job' object has no attribute 'thread'" on the E2 link, after the agent restarted with old jobs)
+    thread: "threading.Thread | None" = None
+    proc = None
+    cancelled = False
+
     def __init__(self, s: dict, action: str, user: str, params: dict | None = None):
         self.id = time.strftime("%Y%m%d%H%M%S") + "-" + uuid.uuid4().hex[:6]
         self.stack, self.action, self.user = s["name"], action, user
@@ -2897,7 +2903,7 @@ def load_jobs():
             continue
         j = Job.__new__(Job)
         j.__dict__.update({"id": v["id"], "stack": v["stack"], "action": v["action"], "user": v["user"], "state": v["state"], "rc": v["rc"],
-                           "started": v["started"], "ended": v["ended"], "dir": f.parent, "log_path": f.parent / "log", "proc": None, "cancelled": False,
+                           "started": v["started"], "ended": v["ended"], "dir": f.parent, "log_path": f.parent / "log", "proc": None, "thread": None, "cancelled": False,
                            "params": v.get("params") or {}})
         JOBS.append(j)
 
