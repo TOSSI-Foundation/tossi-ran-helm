@@ -364,3 +364,31 @@ r.RADIOS.unlink(missing_ok=True)
 import shutil  # noqa: E402
 shutil.rmtree(r.H / ".site-run", ignore_errors=True)
 print("ok host")
+
+
+# N3 on the core's server (field report 12-10): the UPF's access network read from its pod, BIND chosen and checked on it
+_upf = {"metadata": {"namespace": "tossi-core", "name": "upf-0", "annotations": {"k8s.v1.cni.cncf.io/networks":
+        '[{"name": "access-net", "interface": "access", "ips": ["192.168.232.3/24"]}, {"name": "core-net", "interface": "core", "ips": ["192.168.230.3/24"]}]'}},
+        "spec": {"initContainers": [{"name": "bess-init", "command": ["sh", "-xec", "ip route replace 172.20.0.0/16 via 192.168.232.1; "
+                 "ip route replace 192.168.232.1/32 via 192.168.232.1; ip route replace 192.0.2.117/32 via 192.168.232.1;"]}], "containers": []}}
+_n3 = r.upf_n3([_upf])
+assert _n3 == {"subnets": ["192.168.232.0/24"], "hosts": ["192.0.2.117", "192.168.232.1"]}, _n3
+assert r.n3_reaches("192.168.232.1", _n3) and r.n3_reaches("192.0.2.117", _n3)          # on its network / routed to another server
+assert not r.n3_reaches("198.51.100.14", _n3)                                            # the management address: dropped
+assert r.addr_on(["198.51.100.14/24", "192.168.232.1/24", "10.42.0.1/32"], _n3["subnets"]) == "192.168.232.1"
+assert r.addr_on(["198.51.100.14/24"], _n3["subnets"]) == ""                              # a gNB on another server: the old rule
+assert r.upf_n3([{"metadata": {"namespace": "x", "name": "amf"}, "spec": {"containers": []}}]) == {}   # no access network: nothing assumed
+_r = r.re.findall(r"^\d+:\s+(\S+)\s+inet (\d+\.\d+\.\d+\.\d+/\d+)", "2: eno1    inet 198.51.100.14/24 brd x\n9: access    inet 192.168.232.1/24 scope global access", r.re.M)
+assert _r == [("eno1", "198.51.100.14/24"), ("access", "192.168.232.1/24")], _r          # what node_addrs reads from `ip -o -4 addr`
+print("N3 bind checks ok")
+
+
+# CPUs in the site values checked against the node's (field report 12-10: "Invalid CPU core selected '1'")
+_site = r"eal_args: --lcores (0-1)@(0,2,4) -a 0000:51:11.0\n  main_pool_cpus: 1,3,5,7,9,11,13\n  nb_cpus: 4"
+assert r.site_cpus(_site) == {0, 1, 2, 3, 4, 5, 7, 9, 11, 13}, r.site_cpus(_site)
+assert r.site_cpus("--lcores 0@16,1@18 x\n main_pool_cpus: '17,19'") == {16, 17, 18, 19}
+assert r.cpu_list("16-39") == set(range(16, 40)) and r.cpu_list("0-1,8") == {0, 1, 8}
+assert r.cpu_ranges({16, 17, 18, 20, 22, 23}) == "16-18,20,22-23"
+assert not r.site_cpus(_site) <= r.cpu_list("16-39")        # the report's host: refused before the deploy
+assert r.site_cpus("--lcores (0-1)@(16,18,20)\n main_pool_cpus: 17,19,21") <= r.cpu_list("16-39")   # its fix: accepted
+print("CPU checks ok")

@@ -369,6 +369,110 @@ def _profile(text: str) -> str:
 RAN_CHART_NAMES = {"tossi-ran", "tossi-ran-cu", "tossi-ran-du", "gnb", "cu", "du"}
 
 
+def upf_n3(pods: list[dict]) -> dict:
+    """Where a core's UPF sends downlink GTP-U (N3), from its pods: the subnets of its access network (its Multus
+    interface named "access": a gNB address in them is reached directly) and the single addresses it routes there
+    (`ip route replace <ip>/32 via ...` in its start commands: the core's access gateway, gNBs on other servers).
+    Empty when no pod of it has an access network (another core kind: nothing is assumed)."""
+    subnets, hosts = [], []
+    for p in pods:
+        ann = (p["metadata"].get("annotations") or {}).get("k8s.v1.cni.cncf.io/networks", "")
+        try:
+            nets = json.loads(ann) if ann.strip().startswith("[") else []
+        except ValueError:
+            nets = []
+        for n in nets if isinstance(nets, list) else []:
+            if isinstance(n, dict) and n.get("interface") == "access":
+                for ip in n.get("ips") or []:
+                    try:
+                        subnets.append(str(ipaddress.ip_interface(ip).network))
+                    except ValueError:
+                        pass
+        if not subnets or hosts:
+            continue
+        for c in (p["spec"].get("initContainers") or []) + (p["spec"].get("containers") or []):
+            text = " ".join((c.get("command") or []) + (c.get("args") or []))
+            hosts += re.findall(r"ip route (?:replace|add) (\d+\.\d+\.\d+\.\d+)/32 via", text)
+    return {"subnets": sorted(set(subnets)), "hosts": sorted(set(hosts))} if subnets else {}
+
+
+def n3_reaches(addr: str, n3: dict) -> bool:
+    """The UPF can send downlink to `addr`: it is on its access network, or one of the addresses it routes."""
+    try:
+        ip = ipaddress.ip_address(addr)
+    except ValueError:
+        return False
+    return addr in n3.get("hosts", []) or any(ip in ipaddress.ip_network(n) for n in n3.get("subnets", []))
+
+
+def addr_on(addrs: list[str], subnets: list[str]) -> str:
+    """The first of a node's addresses that lies on one of `subnets` ("" when none)."""
+    for a in addrs:
+        try:
+            ip = ipaddress.ip_interface(a).ip
+        except ValueError:
+            continue
+        if any(ip in ipaddress.ip_network(n) for n in subnets):
+            return str(ip)
+    return ""
+
+
+def node_addrs(node: str) -> list[tuple[str, str]]:
+    """The node's IPv4 addresses with their prefixes, each with its interface (cached 5 min)."""
+    key = (target(), node, "addrs")
+    if key in _probes and time.time() - _probes[key][0] < 300:
+        return _probes[key][1]
+    ok, out = node_pod(node, "ip -o -4 addr show", host_net=True)
+    r = [(a, dev) for dev, a in re.findall(r"^\d+:\s+(\S+)\s+inet (\d+\.\d+\.\d+\.\d+/\d+)", out, re.M)] if ok else []
+    _probes[key] = (time.time(), r)
+    return r
+
+
+def cpu_list(text: str) -> set[int]:
+    """CPU numbers from a Linux CPU list: "0,2,4", "16-39", "1-3,8"."""
+    out = set()
+    for part in re.findall(r"\d+(?:-\d+)?", text or ""):
+        a, _, b = part.partition("-")
+        out |= set(range(int(a), int(b or a) + 1)) if int(b or a) - int(a) < 4096 else set()
+    return out
+
+
+def site_cpus(text: str) -> set[int]:
+    """The CPUs a site values file pins the RAN to: the CPUs after @ in DPDK's --lcores ("(0-1)@(0,2,4)", "0@16,1@18")
+    and every `..._cpus:` list in the RAN's config (main_pool_cpus: 1,3,5)."""
+    cpus = set()
+    for m in re.finditer(r"--lcores[ =]+(\S+)", text):
+        for grp in re.findall(r"@\(([^)]*)\)|@(\d+)", m.group(1)):
+            cpus |= cpu_list(grp[0] or grp[1])
+    for m in re.finditer(r"\b\w*_cpus:\s*[\"']?([\d][\d,\- ]*)", text):
+        cpus |= cpu_list(m.group(1))
+    return cpus
+
+
+def node_cpus(node: str) -> set[int]:
+    """The CPUs a pod on the node may run on (Cpus_allowed_list, what DPDK checks; cached 5 min). Empty: unknown."""
+    key = (target(), node, "cpus")
+    if key in _probes and time.time() - _probes[key][0] < 300:
+        return _probes[key][1]
+    ok, out = node_pod(node, "grep Cpus_allowed_list /proc/self/status")
+    m = re.search(r"Cpus_allowed_list:\s*(\S+)", out) if ok else None
+    r = cpu_list(m.group(1)) if m else set()
+    _probes[key] = (time.time(), r)
+    return r
+
+
+def cpu_ranges(cpus: set[int]) -> str:
+    """16,17,18,20 -> "16-18,20"."""
+    out, run = [], []
+    for c in sorted(cpus):
+        if run and c != run[-1] + 1:
+            out.append(f"{run[0]}-{run[-1]}" if len(run) > 1 else str(run[0])); run = []
+        run.append(c)
+    if run:
+        out.append(f"{run[0]}-{run[-1]}" if len(run) > 1 else str(run[0]))
+    return ",".join(out)
+
+
 def cores(pods: list[dict]) -> list[dict]:
     """The 5G cores this cluster (and this host's docker) runs: N2 address, profile, and what in them is not up."""
     found = []
@@ -386,7 +490,8 @@ def cores(pods: list[dict]) -> list[dict]:
         addr = (s["spec"].get("externalIPs") or [None])[0] or next(
             (i.get("ip") for i in (s.get("status", {}).get("loadBalancer", {}).get("ingress") or [])), None) or s["spec"].get("clusterIP")
         down = [f"{p['metadata']['name']} ({_why(p)})" for p in pods if p["metadata"]["namespace"] == ns and _why(p)]
-        found.append({"name": f"{ns}/{nm}", "where": "kubernetes", "amf": addr, "profile": _profile(f"{ns} {nm}"), "down": down, "dn": None})
+        found.append({"name": f"{ns}/{nm}", "where": "kubernetes", "amf": addr, "profile": _profile(f"{ns} {nm}"), "down": down, "dn": None,
+                      "n3": upf_n3([p for p in pods if p["metadata"]["namespace"] == ns])})
     if shutil.which("docker"):
         rc, out, _ = run(["docker", "ps", "-a", "--format", "{{.Names}}\t{{.Status}}"], 10)
         rows = [l.split("\t") for l in out.splitlines() if "\t" in l] if rc == 0 else []
@@ -1218,6 +1323,15 @@ def check(s: dict, fresh: bool = True) -> dict:
             bad(f"{', '.join(miss)} not found in {OCUDU}/configs", "set TOSSI_OCUDU_RAN to an OCUDU-RAN tree for the agent")
     if "site" in needs and not (H / d.get("SITE_VALUES", "")).is_file():
         bad(f"no site values file {d.get('SITE_VALUES')}", "set SITE_VALUES to your O-RU's values (DPDK VF, RU/DU MACs, VLANs), e.g. a copy of examples/liteon")
+    elif "site" in needs:
+        # CPUs written for another server (field report 12-10: --lcores (0-1)@(0,2,4) and main_pool_cpus 1-13 on a host
+        # whose pods may use 16-39 only: the gNB crash-looped on "Invalid CPU core selected '1'")
+        pinned = site_cpus((H / d["SITE_VALUES"]).read_text(errors="replace"))
+        allowed = node_cpus(node["name"]) if pinned else set()
+        if pinned and allowed and not pinned <= allowed:
+            bad(f"{d['SITE_VALUES']} pins the RAN to CPUs {cpu_ranges(pinned - allowed)}, which pods on {node['name']} may not use "
+                f"(they may use {cpu_ranges(allowed)}): the gNB would exit with 'Invalid CPU core selected'",
+                f"edit {d['SITE_VALUES']}: use CPUs from {cpu_ranges(allowed)} in --lcores (after the @) and in every ..._cpus list")
     if "core" in needs:
         if not d.get("AMF"):
             bad("no 5G core found: no Kubernetes Service on N2 (SCTP 38412) and no AMF container on this host",
@@ -1232,7 +1346,16 @@ def check(s: dict, fresh: bool = True) -> dict:
                 "use TossiCore or Open5GS (set CORE)")
         elif ps is None:
             warn("cannot tell whether the core supports NGAP Path Switch (needed after the handover)")
+    n3 = (core or {}).get("n3") or {}
     if "hostnet" in needs and d.get("AMF"):
+        # a gNB on the core's own server binds N3 on the core's access network (field report 12-10: the route to the AMF
+        # gave the management address, the UPF had no route to it, and every downlink packet went to accessbad_route)
+        mine = node_addrs(node["name"]) if not d.get("BIND") and n3.get("subnets") else []
+        own = addr_on([a for a, _ in mine], n3.get("subnets", []))
+        if own:
+            dev = next(dv for a, dv in mine if a.split("/")[0] == own)
+            d["BIND"], d["CORE_IF"] = own, dev
+            rep["settings"].update(BIND=own, CORE_IF=dev)
         if not d.get("BIND"):
             src, dev, out = route_to(node["name"], d["AMF"])
             if src:
@@ -1241,6 +1364,11 @@ def check(s: dict, fresh: bool = True) -> dict:
             else:
                 bad(f"node {node['name']} has no route to the AMF {d['AMF']}: {out[-200:]}", "set BIND, or route the node to the core")
         rep["needs"]["bind"] = d.get("BIND")
+        if d.get("BIND") and n3.get("subnets") and not n3_reaches(d["BIND"], n3):
+            bad(f"downlink to this gNB would be dropped: its N3 address {d['BIND']} is not on the UPF's access network "
+                f"({', '.join(n3['subnets'])}) and the UPF routes no packet to it",
+                "leave BIND empty on the core's server (the agent then binds on the core's access network), or link the RAN "
+                "to the core on the NMS so the UPF routes this address")
     if "hostnet" in needs and d.get("BIND") and s["name"] not in deployed_stacks():
         # N3 (GTP-U, UDP 2152) on the address the stack's CU or gNB binds: a gNB or CU already there (another stack,
         # or one run by hand on the node) makes this one's exit at start ("Address already in use")
