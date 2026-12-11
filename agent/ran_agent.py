@@ -371,10 +371,11 @@ RAN_CHART_NAMES = {"tossi-ran", "tossi-ran-cu", "tossi-ran-du", "gnb", "cu", "du
 
 def upf_n3(pods: list[dict]) -> dict:
     """Where a core's UPF sends downlink GTP-U (N3), from its pods: the subnets of its access network (its Multus
-    interface named "access": a gNB address in them is reached directly) and the single addresses it routes there
-    (`ip route replace <ip>/32 via ...` in its start commands: the core's access gateway, gNBs on other servers).
-    Empty when no pod of it has an access network (another core kind: nothing is assumed)."""
-    subnets, hosts = [], []
+    interface named "access": a gNB address in them is reached directly) and what it routes through that network
+    (`ip route replace <ip or subnet> via <gateway on the access network>` in its start commands: the core's access
+    gateway, gNBs on other servers, the RAN subnet; BESS and eUPF alike). A route via the core side, or in another
+    table (the UE pool's), is not N3. Empty when no pod of it has an access network (another core kind: nothing is assumed)."""
+    subnets, hosts, cmds = [], [], []
     for p in pods:
         ann = (p["metadata"].get("annotations") or {}).get("k8s.v1.cni.cncf.io/networks", "")
         try:
@@ -388,21 +389,32 @@ def upf_n3(pods: list[dict]) -> dict:
                         subnets.append(str(ipaddress.ip_interface(ip).network))
                     except ValueError:
                         pass
-        if not subnets or hosts:
-            continue
         for c in (p["spec"].get("initContainers") or []) + (p["spec"].get("containers") or []):
-            text = " ".join((c.get("command") or []) + (c.get("args") or []))
-            hosts += re.findall(r"ip route (?:replace|add) (\d+\.\d+\.\d+\.\d+)/32 via", text)
-    return {"subnets": sorted(set(subnets)), "hosts": sorted(set(hosts))} if subnets else {}
+            cmds.append(" ".join((c.get("command") or []) + (c.get("args") or [])))
+    if not subnets:
+        return {}
+    nets = [ipaddress.ip_network(n) for n in set(subnets)]
+    for text in cmds:
+        for seg in re.split(r"[;\n]|&&", text):
+            m = re.search(r"ip route (?:replace|add) (\d+\.\d+\.\d+\.\d+(?:/\d+)?) via (\d+\.\d+\.\d+\.\d+)", seg)
+            if not m or " table " in f" {seg} ":
+                continue
+            dst, via = m.groups()
+            try:
+                if any(ipaddress.ip_address(via) in n for n in nets):
+                    hosts.append(str(ipaddress.ip_network(dst if "/" in dst else dst + "/32", strict=False)))
+            except ValueError:
+                pass
+    return {"subnets": sorted(set(subnets)), "hosts": sorted(set(hosts))}
 
 
 def n3_reaches(addr: str, n3: dict) -> bool:
-    """The UPF can send downlink to `addr`: it is on its access network, or one of the addresses it routes."""
+    """The UPF can send downlink to `addr`: it is on its access network, or in what it routes through it."""
     try:
         ip = ipaddress.ip_address(addr)
     except ValueError:
         return False
-    return addr in n3.get("hosts", []) or any(ip in ipaddress.ip_network(n) for n in n3.get("subnets", []))
+    return any(ip in ipaddress.ip_network(n, strict=False) for n in n3.get("subnets", []) + n3.get("hosts", []))
 
 
 def addr_on(addrs: list[str], subnets: list[str]) -> str:
@@ -439,13 +451,14 @@ def cpu_list(text: str) -> set[int]:
 
 def site_cpus(text: str) -> set[int]:
     """The CPUs a site values file pins the RAN to: the CPUs after @ in DPDK's --lcores ("(0-1)@(0,2,4)", "0@16,1@18")
-    and every `..._cpus:` list in the RAN's config (main_pool_cpus: 1,3,5)."""
+    and every `..._cpus:` list or `..._cpu:` number in the RAN's config (main_pool_cpus: 1,3,5; rx_cpu: 14), not counts (nof_cpus)."""
     cpus = set()
     for m in re.finditer(r"--lcores[ =]+(\S+)", text):
         for grp in re.findall(r"@\(([^)]*)\)|@(\d+)", m.group(1)):
             cpus |= cpu_list(grp[0] or grp[1])
-    for m in re.finditer(r"\b\w*_cpus:\s*[\"']?([\d][\d,\- ]*)", text):
-        cpus |= cpu_list(m.group(1))
+    for m in re.finditer(r"\b(\w+)_cpus?:\s*[\"']?([\d][\d,\- ]*)", text):
+        if not re.match(r"(nof|num|nb|max|min|n)(_|$)", m.group(1)):     # a count of CPUs is not a CPU number
+            cpus |= cpu_list(m.group(2))
     return cpus
 
 

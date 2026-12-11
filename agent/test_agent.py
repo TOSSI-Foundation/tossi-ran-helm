@@ -372,7 +372,22 @@ _upf = {"metadata": {"namespace": "tossi-core", "name": "upf-0", "annotations": 
         "spec": {"initContainers": [{"name": "bess-init", "command": ["sh", "-xec", "ip route replace 172.20.0.0/16 via 192.168.232.1; "
                  "ip route replace 192.168.232.1/32 via 192.168.232.1; ip route replace 192.0.2.117/32 via 192.168.232.1;"]}], "containers": []}}
 _n3 = r.upf_n3([_upf])
-assert _n3 == {"subnets": ["192.168.232.0/24"], "hosts": ["192.0.2.117", "192.168.232.1"]}, _n3
+assert _n3 == {"subnets": ["192.168.232.0/24"], "hosts": ["172.20.0.0/16", "192.0.2.117/32", "192.168.232.1/32"]}, _n3
+assert r.n3_reaches("172.20.5.9", _n3)                                                   # in the RAN subnet BESS routes
+# BESS's real start command: the core-side default and the host's own /32 via a variable are not N3
+_bess = {**_upf, "spec": {"initContainers": [{"name": "bess-init", "command": ["sh", "-xec",
+         "podgw=$(ip -4 route show default | head -1 | cut -d\" \" -f3); ip route replace 172.20.0.0/16 via 192.168.232.1; "
+         "ip route replace default via 192.168.230.1 metric 110; ip route replace 198.51.100.14 via $podgw; "
+         "ip route replace 192.168.232.1/32 via 192.168.232.1;"]}], "containers": []}}
+assert r.upf_n3([_bess])["hosts"] == ["172.20.0.0/16", "192.168.232.1/32"], r.upf_n3([_bess])
+assert not r.n3_reaches("198.51.100.14", r.upf_n3([_bess]))                              # the management address: dropped
+# the eUPF: the RAN subnet via the access gateway; the UE pool's default in table 100 is not N3
+_eupf = {"metadata": {"namespace": "tossi-core", "name": "eupf-0", "annotations": {"k8s.v1.cni.cncf.io/networks":
+         '[{"name": "eupf-access-net", "interface": "access", "ips": ["192.168.252.3/24"]}, {"name": "eupf-core-net", "interface": "core", "ips": ["192.168.250.3/24"]}]'}},
+         "spec": {"containers": [{"name": "eupf", "command": ["sh", "-c",
+                  "ip route replace 10.20.0.0/16 via 192.168.252.1 dev access\n    ip route replace default via 192.168.250.1 dev core table 100\n"]}]}}
+assert r.upf_n3([_eupf]) == {"subnets": ["192.168.252.0/24"], "hosts": ["10.20.0.0/16"]}, r.upf_n3([_eupf])
+assert r.n3_reaches("10.20.1.7", r.upf_n3([_eupf])) and not r.n3_reaches("192.168.250.9", r.upf_n3([_eupf]))
 assert r.n3_reaches("192.168.232.1", _n3) and r.n3_reaches("192.0.2.117", _n3)          # on its network / routed to another server
 assert not r.n3_reaches("198.51.100.14", _n3)                                            # the management address: dropped
 assert r.addr_on(["198.51.100.14/24", "192.168.232.1/24", "10.42.0.1/32"], _n3["subnets"]) == "192.168.232.1"
@@ -388,6 +403,7 @@ _site = r"eal_args: --lcores (0-1)@(0,2,4) -a 0000:51:11.0\n  main_pool_cpus: 1,
 assert r.site_cpus(_site) == {0, 1, 2, 3, 4, 5, 7, 9, 11, 13}, r.site_cpus(_site)
 assert r.site_cpus("--lcores 0@16,1@18 x\n main_pool_cpus: '17,19'") == {16, 17, 18, 19}
 assert r.cpu_list("16-39") == set(range(16, 40)) and r.cpu_list("0-1,8") == {0, 1, 8}
+assert r.site_cpus("rx_cpu: 14\n  timing_cpu: 8\n  nof_cpus: 4\n  num_cpus: 6") == {14, 8}          # xFAPI's single CPUs; counts are not CPUs
 assert r.cpu_ranges({16, 17, 18, 20, 22, 23}) == "16-18,20,22-23"
 assert not r.site_cpus(_site) <= r.cpu_list("16-39")        # the report's host: refused before the deploy
 assert r.site_cpus("--lcores (0-1)@(16,18,20)\n main_pool_cpus: 17,19,21") <= r.cpu_list("16-39")   # its fix: accepted
