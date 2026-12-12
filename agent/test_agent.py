@@ -18,7 +18,7 @@ r.target = lambda: "t"
 for s in r.STACKS.values():
     assert r.releases(s) and s["run"].strip(), s["name"]
     assert all(kn in r.KNOBS for kn in s.get("knobs", [])), s["name"]
-    assert set(s.get("needs", [])) <= {"core", "hostnet", "ocudu", "logdir", "path-switch", "bind2", "on-node", "ptp", "usb", "site", "usrp", "recordings", "acc100", "gpu", "rfsim", "fronthaul", "isac-service"}, s["name"]
+    assert set(s.get("needs", [])) <= {"core", "hostnet", "ocudu", "logdir", "path-switch", "bind2", "on-node", "ptp", "usb", "site", "usrp", "recordings", "acc100", "gpu", "rfsim", "fronthaul", "isac-service", "aerial"}, s["name"]
 
 # settings: a serving core is preferred, its profile applies, a saved CORE wins
 d, core = r.settings_of(r.STACKS["rfsim-gnb"], FAKE)

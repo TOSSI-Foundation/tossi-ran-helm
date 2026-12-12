@@ -53,3 +53,10 @@ SPDX-License-Identifier = "BSD-3-Clause-Clear"
 path = "NOTICE"
 SPDX-FileCopyrightText = "2026 TOSSI Foundation"
 SPDX-License-Identifier = "Apache-2.0"
+
+# xSM / WLS sources (Intel's WLS library and the OCUDU contributors' xSM over it), for libxsm.so on arm64 in
+# images/tossi-ran-arm64: each file keeps its own Apache-2.0 header
+[[annotations]]
+path = "images/xsm/**"
+SPDX-FileCopyrightText = ["Copyright (c) 2021 Intel", "Copyright (c) 2026 ocudu contributors"]
+SPDX-License-Identifier = "Apache-2.0"

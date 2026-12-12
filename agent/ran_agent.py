@@ -163,6 +163,7 @@ FREE = {  # settings an operator may set beyond a stack's knobs, and what each m
     "UE_IMAGE": r"[\w.:/-]+:[\w.-]+", "ISAC_IMAGE": r"[\w.:/-]+:[\w.-]+", "USRP_ARGS": r"[\w=,.:/-]{1,300}", "ISAC_RECORDINGS": r"/[\w./-]{1,200}", "REGISTRY": r"[\w.:/-]{1,200}", "TAG": r"[\w.-]{1,128}", "SITE_VALUES": r"[\w./-]{1,200}",
     # the site's other files in this package, beside SITE_VALUES: the CU's values, the FAPI split's values, xFAPI's config
     "CU_VALUES": r"[\w./-]{1,200}", "FAPI_VALUES": r"[\w./-]{1,200}", "XFAPI_CONFIG": r"[\w./-]{1,200}",
+    "AERIAL_L1_CONFIG": r"[\w./-]{1,200}", "AERIAL_FH_NIC": r"[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-7]",
     # the UE simulator: the rfsim gNB (Service, as <name>.<namespace>) and its cell, read from the gNB when not set
     # ISAC live simulation (isac-live-sim): where the ISAC simulation service publishes the Sionna channel (host:port) and
     # receives the ISAC UE's CSI (an IPv4 literal: the UE parses it with inet_pton)
@@ -179,6 +180,8 @@ FREE = {  # settings an operator may set beyond a stack's knobs, and what each m
     "DAPP_CONTAINERS": r"c:[a-z0-9-]{1,40}(,c:[a-z0-9-]{1,40}){0,7}",
     # E2 to a Near-RT RIC: off, auto (the one there is, also one that appears later) or a RIC's name (GET /e2)
     "E2": r"off|auto|[\w.-]{1,120}/[\w.-]{1,63}/[\w.-]{1,253}",
+    # split72-fapi-aerial: the O-RU's MAC, run_l1.sh's cuphycontroller config, Aerial's isolcpus for a fresh install
+    "RU_MAC": r"([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}", "AERIAL_CONFIG": r"[\w.-]{1,64}", "ISOLCPUS": r"[\d,-]{1,64}",
     "RFSIM": r"[\w.-]{1,253}", "UES": r"[1-9]|[1-5]\d|6[0-4]", "UE_PRB": r"\d{1,3}", "UE_SSB": r"\d{1,4}", "UE_FREQ": r"\d{9,11}", "UE_BAND": r"\d{1,3}", "UE_NUMEROLOGY": r"[0-4]",
 }
 
@@ -349,6 +352,7 @@ def node_view(n: dict, pods: list[dict], local: set[str]) -> dict:
         "ready": cond.get("Ready") == "True", "disk_pressure": cond.get("DiskPressure") == "True",
         "schedulable": not n["spec"].get("unschedulable") and not any(t.get("effect") == "NoSchedule" for t in n["spec"].get("taints") or []),
         "runtime": st.get("nodeInfo", {}).get("containerRuntimeVersion", ""),
+        "arch": st.get("nodeInfo", {}).get("architecture", "amd64"),
         "cpu": cpu(alloc.get("cpu")), "cpu_free": round(cpu(alloc.get("cpu")) - used.get("cpu", 0), 2),
         "hugepages": {r: qty(q) - int(used.get(r, 0)) for r, q in alloc.items() if r.startswith("hugepages-") and qty(q)},
         "devices": {r: int(q) - int(used.get(r, 0)) for r, q in alloc.items() if "/" in r and str(q).isdigit() and int(q)},
@@ -1553,6 +1557,12 @@ def check(s: dict, fresh: bool = True) -> dict:
             "stop another workload, use a node with more CPUs (NODE), or lower the gNB's resources.requests.cpu (a Guaranteed 6-CPU gNB leaves no room for a second one)")
     for res, n in r["res"].items():
         have = (node["hugepages"] | node["devices"]).get(res, 0)
+        if n > have and "aerial" in needs and res.startswith("hugepages-"):
+            # the stack installs NVIDIA Aerial first (agent/aerial/ensure.sh): its kernel step reserves the hugepages
+            # (Aerial's kernel command line) and reboots the node; ensure.sh checks the node offers them before the pods
+            prep.append(f"{res}: {node['name']} has {have} free, the stack needs {n}: Aerial's install reserves them "
+                        f"(its kernel command line) and reboots {node['name']}")
+            continue
         if n > have:
             bad(f"the stack needs {res} {n}, {node['name']} has {have} free",
                 "hugepages: reserve them on the node (kernel cmdline); SR-IOV VFs: the SR-IOV device plugin's resource")
@@ -2798,7 +2808,9 @@ def pull(j: Job, rep: dict, node: str) -> bool:
                 j.log(p.stderr[-400:])
                 return False
             continue
-        got = fetch_image(j, node, img)
+        # the node's architecture: a multi-arch image (NVIDIA Aerial's) on an arm64 node (a DGX Spark) is its arm64 build
+        arch = next((n.get("arch", "amd64") for n in env().get("nodes", []) if n["name"] == node), "amd64")
+        got = fetch_image(j, node, img, arch)
         if got is not None:
             ok = ok and got
             if not got or j.cancelled:

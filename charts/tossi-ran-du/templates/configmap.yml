@@ -24,6 +24,10 @@ data:
   xfapi.yaml: |-
     {{- . | nindent 4 }}
   {{- end }}
+  {{- with .Values.fapi.aerial.configFile }}
+  cuphycontroller.yaml: |-
+    {{- . | nindent 4 }}
+  {{- end }}
   {{- else }}
   du-config.yml: |-
     {{- include "tossi-ran-du.renderedConfig" . | nindent 4 }}

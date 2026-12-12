@@ -53,6 +53,10 @@ spec:
       {{- if .Values.fapi.enabled }}
       # the FAPI split's chain restart: fapi-run.sh stops the other two processes of the chain
       shareProcessNamespace: true
+      {{- if eq .Values.fapi.l1.kind "aerial" }}
+      # nvIPC (Aerial <-> xFAPI) is shared memory in the host's /dev/shm, as the testbed compose's ipc: host
+      hostIPC: true
+      {{- end }}
       {{- end }}
       {{- if .Values.network.hostNetwork }}
       hostNetwork: true
@@ -162,6 +166,19 @@ spec:
         # the FAPI split's chain state (resources/fapi-run.sh): its epoch and each process's ready mark and output
         - name: fapi-state
           emptyDir: {}
+        {{- if eq .Values.fapi.l1.kind "aerial" }}
+        # the testbed compose's mounts: the SDK the node built, its kernel modules and sources, hugepages, Aerial's logs
+        - name: aerial-sdk
+          hostPath: {path: {{ .Values.fapi.aerial.sdkPath | quote }}, type: Directory}
+        - name: aerial-modules
+          hostPath: {path: /lib/modules, type: Directory}
+        - name: aerial-usr-src
+          hostPath: {path: /usr/src, type: Directory}
+        - name: aerial-hugepages
+          hostPath: {path: /dev/hugepages, type: Directory}
+        - name: aerial-logs
+          hostPath: {path: /var/log/aerial, type: DirectoryOrCreate}
+        {{- end }}
         {{- end }}
         {{- if or (and .Values.resources.limits (index .Values.resources.limits "hugepages-2Mi")) (and .Values.resources.requests (index .Values.resources.requests "hugepages-2Mi")) }}
         - name: hugepage-2mi
@@ -240,7 +257,85 @@ spec:
             - name: ipsec-tmp
               mountPath: /tmp
       {{- end }}
-        {{- if .Values.fapi.enabled }}
+        {{- if and .Values.fapi.enabled (eq .Values.fapi.l1.kind "aerial") }}
+        # The FAPI split's L1: NVIDIA Aerial (cuphycontroller, the nvIPC primary) with the radio. First of the chain
+        # aerial-l1 -> xfapi -> odu_high (fapi-run.sh): native sidecars, so the kubelet starts them in this order.
+        - name: aerial-l1
+          restartPolicy: Always
+          securityContext:
+            privileged: true
+            runAsUser: 0
+            runAsGroup: 0
+            runAsNonRoot: false
+          image: {{ .Values.fapi.aerial.image | quote }}
+          imagePullPolicy: IfNotPresent
+          # its 1G hugepages (cuphycontroller's DPDK, in the node's /dev/hugepages) count against the pod's hugetlb
+          # limit, the sum of its containers' hugepages: unrequested, they take xFAPI's and odu_high's (EAL: error
+          # allocating rte services array). A cpu request beside them, as Kubernetes wants; no cpu limit (real time)
+          resources:
+            requests: {cpu: "1", hugepages-1Gi: {{ .Values.fapi.aerial.hugepages | quote }}}
+            limits: {hugepages-1Gi: {{ .Values.fapi.aerial.hugepages | quote }}}
+          env:
+            - name: cuBB_SDK
+              value: /opt/nvidia/cuBB
+            - name: AERIAL_LOG_PATH
+              value: /var/log/aerial
+            - name: NVIDIA_VISIBLE_DEVICES
+              value: all
+            - name: NVIDIA_DRIVER_CAPABILITIES
+              value: all
+            {{- with .Values.fapi.aerial.ruMac }}
+            - name: RU_MAC
+              value: {{ . | quote }}
+            {{- end }}
+            {{- $a := .Values.fapi.aerial }}
+            {{- if or $a.duMac $a.nic $a.configFile }}
+            {{- if not $a.config }}{{ fail "fapi.aerial.configFile, duMac and nic write run_l1.sh's config: set fapi.aerial.config (e.g. P5G_WNC_DGX)" }}{{ end }}
+            - name: DU_MAC
+              value: {{ $a.duMac | quote }}
+            - name: FH_NIC
+              value: {{ $a.nic | quote }}
+            {{- end }}
+          workingDir: /opt/nvidia/cuBB
+          {{- if or $a.duMac $a.nic $a.configFile }}
+          # before run_l1.sh, in the SDK as run_l1.sh writes RU_MAC: the site's config (configFile) as
+          # cuphycontroller_<config>.yaml, then the DU MAC (the first cell's src_mac_addr) and the fronthaul port (every nic:)
+          command: [ "/bin/bash", "/etc/entrypoint/fapi-run.sh", "aerial-l1", "-", "L1 is ready!", "--", "/bin/bash", "-c",
+                     "y=$cuBB_SDK/cuPHY-CP/cuphycontroller/config/cuphycontroller_$1.yaml; set -e;
+                      [ ! -f /etc/config/cuphycontroller.yaml ] || cp /etc/config/cuphycontroller.yaml $y; [ -f $y ];
+                      [ -z \"$DU_MAC\" ] || sed -i \"0,/src_mac_addr:/{s/src_mac_addr:.*/src_mac_addr: $DU_MAC/}\" $y;
+                      [ -z \"$FH_NIC\" ] || sed -i -E \"s/(nic: *)'[0-9A-Fa-f:.]+'/\\1'$FH_NIC'/\" $y;
+                      exec $cuBB_SDK/run_l1.sh \"$1\"", "aerial-l1", {{ $a.config | quote }} ]
+          {{- else }}
+          command: [ "/bin/bash", "/etc/entrypoint/fapi-run.sh", "aerial-l1", "-", "L1 is ready!", "--",
+                     "/opt/nvidia/cuBB/run_l1.sh"{{ with $a.config }}, {{ . | quote }}{{ end }} ]
+          {{- end }}
+          # Kubernetes starts the next of the chain once this one is ready (fapi-run.sh: its ready line, this epoch)
+          startupProbe:
+            exec:
+              command: [ "sh", "-c", "[ -e /run/fapi/aerial-l1.ready ]" ]
+            periodSeconds: 2
+            failureThreshold: {{ div .Values.fapi.startTimeout 2 }}
+          volumeMounts:
+            - name: entrypoint-volume
+              mountPath: /etc/entrypoint
+            - name: aerial-sdk
+              mountPath: /opt/nvidia/cuBB
+            - name: aerial-modules
+              mountPath: /lib/modules
+            - name: aerial-usr-src
+              mountPath: /usr/src
+            - name: aerial-hugepages
+              mountPath: /dev/hugepages
+            - name: aerial-logs
+              mountPath: /var/log/aerial
+            {{- if .Values.fapi.aerial.configFile }}
+            - name: config-volume
+              mountPath: /etc/config/
+            {{- end }}
+            - name: fapi-state
+              mountPath: /run/fapi
+        {{- else if .Values.fapi.enabled }}
         {{- $l1sriov := .Values.sriovConfig.enabled }}
         # The FAPI split's L1: odu_low, the DPDK primary (it creates the xSM memzone), with the radio. First of the chain
         # odu-low -> xfapi -> odu_high (fapi-run.sh): native sidecars, so the kubelet starts them in this order.
@@ -333,7 +428,11 @@ spec:
             - name: usrp-usb
               mountPath: /dev/bus/usb
             {{- end }}
-        # xFAPI between them: attaches to odu_low's runtime (master of pair 0, slave of pair 1), once odu_low is ready
+        {{- end }}
+        {{- if .Values.fapi.enabled }}
+        {{- $aerial := eq .Values.fapi.l1.kind "aerial" }}
+        # xFAPI between them: attaches to odu_low's runtime (master of pair 0, slave of pair 1) once odu_low is ready;
+        # with Aerial, to Aerial's nvIPC (secondary) once Aerial's L1 is ready, and creates the xSM memzone for odu_high
         - name: xfapi
           restartPolicy: Always
           securityContext:
@@ -349,9 +448,10 @@ spec:
           command: [ "/usr/bin/catatonit", "--" ]
           # stdbuf: line by line through fapi-run.sh's pipe (a program writing to a pipe holds its output in 4 KiB blocks:
           # the ready line would never arrive)
-          args: [ "/bin/bash", "/etc/entrypoint/fapi-run.sh", "xfapi", "odu-low", "OCUDU-L1 peer attached on pair 0", "--",
+          args: [ "/bin/bash", "/etc/entrypoint/fapi-run.sh", "xfapi",
+                  {{ if $aerial }}"aerial-l1", "nvIPC secondary attached to PRIMARY"{{ else }}"odu-low", "OCUDU-L1 peer attached on pair 0"{{ end }}, "--",
                   "stdbuf", "-oL", "-eL", "{{ .Values.fapi.xfapi.bin }}", "--cfgfile",
-                  "{{ if .Values.fapi.xfapi.config }}/etc/config/xfapi.yaml{{ else }}/etc/xfapi/ocudu_ocudu_config.yaml{{ end }}" ]
+                  "{{ if .Values.fapi.xfapi.config }}/etc/config/xfapi.yaml{{ else }}/etc/xfapi/{{ trimPrefix "xfapi_" .Values.fapi.xfapi.bin }}_config.yaml{{ end }}" ]
           # Kubernetes starts the next of the chain once this one is ready (fapi-run.sh: its ready line, this epoch)
           startupProbe:
             exec:
@@ -512,6 +612,11 @@ spec:
           {{- if .Values.fapi.enabled }}
             - name: ODU_BIN
               value: odu_high
+            # the chain's own output (fapi-run.sh: /run/fapi/<name>.log of the L1, xFAPI and odu_high): the NMS keeps each
+            # run's files from the folders this container's env names (ran-live, ran-logs.mjs), so the L1's and xFAPI's
+            # consoles are there after the stack stops
+            - name: FAPI_LOG_DIR
+              value: /run/fapi
             # odu_high's console stays in this container's log (only odu_low's, millions of lines, goes to l1.log): its
             # status lines (F1-C connected, DU started, the metrics table) are what the DU agent and the NMS read there
           {{- end }}

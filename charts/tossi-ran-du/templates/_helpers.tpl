@@ -591,7 +591,9 @@ runtime, so only the pod is checked.
 {{- $want := dict "rfsim" "rfsimulator" "zmq" "zmq" "split8" "uhd" -}}
 {{- if not $o1 -}}
 {{- if eq $mode "split7_2" -}}
-{{- if not $hasOfh -}}
+{{- /* fapi.l1.kind aerial: NVIDIA Aerial drives the O-RU (its cuphycontroller config), the DU config is the L2's only */ -}}
+{{- $aerial := and (.Values.fapi).enabled (eq (toString ((.Values.fapi).l1).kind) "aerial") -}}
+{{- if not (or $hasOfh $aerial) -}}
 {{- fail "radio.mode is split7_2 but config du-config.yml has no ru_ofh section (use values-split7_2-*.yaml)" -}}
 {{- end -}}
 {{- else -}}
@@ -818,6 +820,6 @@ peer" line is its ready line (resources/fapi-run.sh), every other channel at the
 {{- $m := get $cfg "metrics" | default dict -}}
 {{- $layers := get $m "layers" | default dict -}}
 {{- range $k := list "enable_du_low" "enable_ru" }}{{ if hasKey $layers $k }}{{ $_ := unset $layers $k }}{{ end }}{{ end -}}
-{{- $_ := set $cfg "fapi_split_l2" (dict "xsm_device_name" $f.xsm.device "xsm_pair_index" 1 "xsm_file_prefix" $f.xsm.filePrefix "dpdk_proc_type" "secondary") -}}
+{{- $_ := set $cfg "fapi_split_l2" (mergeOverwrite (get $cfg "fapi_split_l2" | default dict) (dict "xsm_device_name" $f.xsm.device "xsm_pair_index" 1 "xsm_file_prefix" $f.xsm.filePrefix "dpdk_proc_type" "secondary")) -}}
 {{- toYaml (dict "l1" $l1 "l2" $cfg) -}}
 {{- end -}}

@@ -33,6 +33,10 @@ fapi:
     device: xsm_bridge
     filePrefix: gnb0
   l1:
+    # -- tossi: odu_low (TOSSI L1) drives the radio. aerial: NVIDIA Aerial's cuphycontroller does (the aerial-l1
+    # container, fapi.aerial), with xFAPI in AERIAL_OCUDU mode (fapi.xfapi.bin xfapi_aerial_ocudu); the chain is then
+    # aerial-l1 -> xfapi -> odu_high (xFAPI is the nvIPC secondary of Aerial's primary and the xSM primary of odu_high)
+    kind: tossi
     # -- Image repository and tag. Empty: tossi-ran-<radio>-l1-fapi from image.registry, image.variant appended
     repository: ""
     tag: ""
@@ -51,12 +55,34 @@ fapi:
     repository: docker.io/tossifoundation/xfapi
     tag: "2.3.0-98a7e7a"
     bin: xfapi_ocudu_ocudu
-    # -- xFAPI's config (its ocudu_ocudu_config.yaml as text: DPDK file prefix, xSM sizes, the forwarders' CPUs and
-    # priority). Empty: the one in the image (/etc/xfapi/ocudu_ocudu_config.yaml). --set-file it from a file of yours.
+    # -- xFAPI's config (its <mode>_config.yaml as text: DPDK file prefix, xSM sizes, the forwarders' CPUs and
+    # priority). Empty: the image's for bin's mode (/etc/xfapi/ocudu_ocudu_config.yaml for xfapi_ocudu_ocudu,
+    # aerial_ocudu_config.yaml for xfapi_aerial_ocudu). --set-file it from a file of yours.
     config: ""
     resources:
       limits: {cpu: 1, memory: 2Gi, hugepages-1Gi: 2Gi}
       requests: {cpu: 1, memory: 2Gi, hugepages-1Gi: 2Gi}
+  # -- fapi.l1.kind aerial: the aerial-l1 container as NVIDIA's testbed compose runs it (nvidia_aerial_installation):
+  # the NGC image running run_l1.sh on the SDK the node built (agent/aerial/aerial-host.sh links it at sdkPath),
+  # privileged, the host's network, IPC (nvIPC's shared memory with xFAPI) and hugepages, every GPU
+  aerial:
+    image: nvcr.io/nvidia/aerial/aerial-cuda-accelerated-ran:26-1-cubb
+    sdkPath: /var/lib/tossi/aerial/sdk
+    # -- run_l1.sh's config, cuphycontroller_<config>.yaml in the SDK. Empty: run_l1.sh picks it by platform (P5G_WNC_DGX
+    # on a DGX Spark)
+    config: ""
+    # -- the O-RU's MAC: run_l1.sh writes it as the config's first dst_mac_addr. Empty: the config's own
+    ruMac: ""
+    # -- a cuphycontroller config of the site's (text, --set-file): written in the SDK as cuphycontroller_<config>.yaml
+    # before run_l1.sh (its l2adapter_filename beside it), so config names it. Empty: the SDK's own
+    configFile: ""
+    # -- the DU MAC the O-RU accepts (written as the first cell's src_mac_addr; 00:00:00:00:00:00 in Aerial's configs
+    # sends from the port's own MAC) and the fronthaul port's PCI address (every nic: of the config). Both need config
+    duMac: ""
+    nic: ""
+    # -- hugepages-1Gi of the L1 (cuphycontroller maps 4 at start on a Spark): the node's own pool (Aerial's HUGEPAGES,
+    # 24 on a Spark) less xFAPI's and odu_high's
+    hugepages: 16Gi
   # -- hugepages-1Gi odu_high (the DU container) gets beside resources, unless resources set them; and its memory:
   # the xSM attach needs more than 2Gi (OOMKilled at 2Gi)
   l2Hugepages: 2Gi

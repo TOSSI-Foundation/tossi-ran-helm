@@ -20,6 +20,9 @@
 
 knobs:
   UES: {choices: ["1", "2", "4", "8"], def: "2", label: Simulated UEs, help: OAI nrUE pods over the rfsimulator}
+  # split72-fapi-aerial: NVIDIA Aerial's build profile (quickstart-aerial.sh PROFILE) for a fresh Aerial install
+  AERIAL_PROFILE: {choices: [oai.conf, fapi_10_02.conf, fapi_10_04.conf], def: oai.conf, label: Aerial build profile,
+                   help: "oai.conf: FAPI 10.02, the build the TOSSI docs tested; used only when the node has no Aerial build yet"}
   NTN_UES: {key: UES, choices: ["1", "2", "4"], def: "1", label: Simulated UEs,
             help: "one per NTN gNB: a second UE attaching made the gNB drop the first (radio link failure) in testing"}
 
@@ -568,17 +571,35 @@ stacks:
       echo "not deployable yet: see the stack's note"; exit 1
     status: untested
     note: "no OAI L1 image yet: OAI nr-softmodem as an nFAPI PNF (TOSSI OAI-RAN) and xFAPI built in oai_ocudu mode against its nFAPI sources (sync_nfapi.sh); the L2 side is OCUDU-RAN configs/ocudu_xfapi_oai.yaml"
+  # NVIDIA Aerial L1 on the GPU <-nvIPC-> coRAN Labs xFAPI (aerial_ocudu) <-xSM-> TOSSI L2 (odu_high), with the CU, on one
+  # node: a DGX Spark (arm64, the images/tossi-ran-arm64 builds) or another server Aerial supports. First Aerial on the
+  # node (agent/aerial/ensure.sh: Aerial's own installer, only the steps the node lacks; a node where Aerial is ready,
+  # installed by it or by hand, is only checked; a clean one gets Aerial's kernel, drivers, PTP services and SDK build,
+  # with reboots, which takes hours), then the CU and the DU pod: aerial-l1 (run_l1.sh in NVIDIA's NGC container on the
+  # node's SDK), xFAPI, odu_high, each once the one before is ready. Aerial drives the O-RU and its own PTP (ptp4l on the
+  # FH port), so no fronthaul or ptp needs. RU_MAC: the O-RU's MAC (else the cuphycontroller config's); AERIAL_CONFIG:
+  # run_l1.sh's config (else the platform's: P5G_WNC_DGX on a Spark); AERIAL_PROFILE and ISOLCPUS: Aerial's PROFILE and
+  # ISOLCPUS for a fresh install. The L2 side is OCUDU-RAN configs/aerial_l1_xfapi_ocudu_l2.yaml.
   - name: split72-fapi-aerial
     group: Radio & RAN
-    desc: "FAPI split with your O-RU: TOSSI L2 (odu_high) over xFAPI to the NVIDIA Aerial L1 on the GPU"
+    desc: "FAPI split with your O-RU: TOSSI L2 (odu_high) over xFAPI to the NVIDIA Aerial L1 on the GPU (installs Aerial on the node when missing)"
     facets: {radio: commercial, arch: cudu, option: fapi, l1: aerial, l1_accel: vanilla}
     rel: cu du
-    images: [tossi-ran-cu, tossi-ran-commercial-du-fapi]
-    missing: "no Aerial L1 image: NVIDIA Aerial cuBB comes from NVIDIA NGC under NVIDIA's licence (a GPU and a ConnectX NIC on the node) and xFAPI's aerial_ocudu mode needs nvIPC packed from that container; the L2 side is OCUDU-RAN configs/aerial_l1_xfapi_ocudu_l2.yaml"
+    images: [tossi-ran-cu, tossi-ran-commercial-du-fapi, xfapi]
+    # aerial: the node is set up by the stack itself (ensure.sh: Aerial's kernel, hugepages, drivers, PTP): what that
+    # gives (hugepages) is a step of the deploy, not a block of its check
+    needs: [core, hostnet, site, aerial]
+    knobs: [AERIAL_PROFILE]
+    # AERIAL_L1_CONFIG: the site's cuphycontroller config (fapi.aerial.configFile); AERIAL_FH_NIC: the fronthaul port
+    # (PCI, as du.yaml's fapi.aerial.nic), where PTP goes when Aerial's install sees no PTP on any port
+    site: {SITE_VALUES: examples/aerial-spark/du.yaml, CU_VALUES: examples/aerial-spark/cu.yaml, AERIAL_L1_CONFIG: examples/aerial-spark/cuphycontroller.yaml,
+           AERIAL_FH_NIC: "0000:01:00.1"}
     run: |
-      echo "not deployable yet: see the stack's note"; exit 1
+      PROFILE="$AERIAL_PROFILE" FH_NIC="$AERIAL_FH_NIC" "$H/agent/aerial/ensure.sh" "$NODE"
+      helm upgrade --install cu "$H/charts/tossi-ran-cu" -f "$H/$CU_VALUES" $(bind) $(core) $(img image) $(pin) --wait --timeout 5m
+      helm upgrade --install du "$H/charts/tossi-ran-du" -f "$H/$SITE_VALUES" --set-file fapi.aerial.configFile="$H/$AERIAL_L1_CONFIG" ${RU_MAC:+--set-string fapi.aerial.ruMac=$RU_MAC} ${AERIAL_CONFIG:+--set fapi.aerial.config=$AERIAL_CONFIG} $(core) $(img image) $(pin) $MLF $DAPPF
     status: untested
-    note: "no Aerial L1 image: NVIDIA Aerial cuBB comes from NVIDIA NGC under NVIDIA's licence (a GPU and a ConnectX NIC on the node) and xFAPI's aerial_ocudu mode needs nvIPC packed from that container; the L2 side is OCUDU-RAN configs/aerial_l1_xfapi_ocudu_l2.yaml"
+    note: "arm64 images built on the DGX Spark, not on Docker Hub yet: deploy on that node (NODE)"
   - name: split72-socket-gnb
     group: Radio & RAN
     desc: gNB with an O-RU on a kernel interface, split 7.2x (upstream example values); PTP from the node

@@ -1,0 +1,124 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+# NVIDIA Aerial L1 + coRAN Labs xFAPI (aerial_ocudu) + TOSSI L2 (odu_high) on a DGX Spark (GB10, arm64, ConnectX-7),
+# stack split72-fapi-aerial. Aerial drives the O-RU: cuphycontroller.yaml beside this file (the stack gives it as
+# fapi.aerial.configFile: P5G_WNC_DGX as run with this LiteOn O-RU; VLAN 564, BFP 9 bits, L1 on CPUs 5-11 and 15-16),
+# with this site's DU MAC and fronthaul port written over it (fapi.aerial),
+# and its own ptp4l/phc2sys (agent/aerial/aerial-host.sh installs them: client of the switch's PTP, domain 24, on the port
+# that carries PTP). This file is the L2's half: OCUDU-RAN configs/aerial_l1_xfapi_ocudu_l2.yaml (the TDD pattern, PRACH
+# and PUCCH Aerial ran with), on this site's LiteOn O-RU's carrier (examples/liteon: 3450.72 MHz, ARFCN 630048, and its
+# SSB and CORESET0), odu_high on CPUs 2 and 14, xFAPI's forwarders on 17 and 18 (its image's aerial_ocudu_config.yaml).
+radio:
+  mode: split7_2
+network:
+  hostNetwork: true
+image:
+  pullPolicy: IfNotPresent
+  # arm64 builds (images/tossi-ran-arm64): odu_high with DU_SPLIT_TYPE SPLIT_7_2, MARCH armv8-a
+  tag: a91a0f8-arm64
+podSecurityContext:
+  runAsNonRoot: false
+  runAsUser: 0
+  runAsGroup: 0
+  fsGroup: 0
+securityContext:
+  privileged: true
+  allowPrivilegeEscalation: true
+# Aerial's container needs the GPU: the NVIDIA runtime of containerd (aerial-host.sh configures it)
+runtimeClassName: nvidia
+resources:
+  requests: {cpu: 2, memory: 8Gi}
+  limits: {memory: 8Gi}
+fapi:
+  enabled: true
+  l1:
+    kind: aerial
+  xfapi:
+    tag: 2.3.0-98a7e7a-aerial-arm64
+    bin: xfapi_aerial_ocudu
+  aerial:
+    image: nvcr.io/nvidia/aerial/aerial-cuda-accelerated-ran:26-1-cubb
+    # run_l1.sh's config: cuphycontroller_tossi.yaml, the stack's configFile (cuphycontroller.yaml here) written in the SDK
+    config: tossi
+    # this site's LiteOn O-RU. Its DU MAC Address is the fronthaul port's own MAC (aerial01: 4c:bb:47:e7:00:7d), and
+    # no duMac here: the config's src_mac_addr 00:00:00:00:00:00 sends from it. A made-up DU MAC (00:11:22:33:44:77)
+    # does not work with Aerial: the NIC drops the O-RU's uplink to it before Aerial's flow rules (live 2026-12-12)
+    ruMac: "e8:c7:4f:1e:c7:4d"
+    # the Spark's ConnectX-7 port to the fronthaul switch: port 1 (enp1s0f1np1, aerial01, up at 10 Gb/s on 2026-12-11);
+    # cuphycontroller.yaml has port 0 (0000:01:00.0, the port it ran on before)
+    nic: "0000:01:00.1"
+f1:
+  cuAddr: cu-tossi-ran-cu-f1c
+config:
+  du-config.yml: |-
+    f1u:
+      peer_port: 2151
+    cell_cfg:
+      dl_arfcn: 630048
+      band: 78
+      channel_bandwidth_MHz: 100
+      common_scs: 30
+      plmn: "00101"
+      tac: 1
+      pci: 51
+      nof_antennas_dl: 4
+      nof_antennas_ul: 4
+      ssb:
+        ssb_block_power_dbm: 0
+        offset_to_point_a: 252
+        k_ssb: 12
+      pdcch:
+        common:
+          coreset0_index: 11
+      pucch:
+        nof_cell_csi_res: 8
+        f2_max_nof_rbs: 4
+      prach:
+        prach_config_index: 159
+        prach_root_sequence_index: 1
+        zero_correlation_zone: 14
+        prach_frequency_start: 0
+        preamble_rx_target_pw: -200
+        preamble_trans_max: 200
+        ra_resp_window: 10
+      tdd_ul_dl_cfg:
+        dl_ul_tx_period: 10
+        nof_dl_slots: 6
+        nof_dl_symbols: 10
+        nof_ul_slots: 3
+        nof_ul_symbols: 0
+      pusch:
+        p0_nominal_with_grant: -96
+        msg3_delta_preamble: 2
+    expert_execution:
+      affinities:
+        main_pool_cpus: "2"
+        main_pool_pinning: mask
+      threads:
+        main_pool:
+          nof_threads: 1
+    fapi_split_l2:
+      rx_cpu: 14
+      rx_priority: 85
+    log:
+      filename: /var/log/tossi-ran/gnb.log
+      all_level: info
+    pcap:
+      mac_enable: false
+      f1ap_enable: false
+      f1u_enable: false
+    metrics:
+      autostart_stdout_metrics: true
+      enable_json: true
+      # this odu_high's layers (odu_high metrics layers --help): sched, rlc, mac, app_usage
+      layers:
+        enable_sched: true
+        enable_mac: true
+        enable_rlc: true
+    # JSON metrics go out over the remote server: without it odu_high stops at start ("Invalid remote server gateway
+    # for sending JSON metrics", live 2026-12-12). As the LiteOn site's DU; the CU (host network too) has none
+    remote_control:
+      bind_addr: 127.0.0.1
+      enabled: true
+      port: 8001
